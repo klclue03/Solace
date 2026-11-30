@@ -1,51 +1,14 @@
-import { useEffect, useState } from "react";
-import { getQuestions } from "../api";
-import "./QuestionsScreen.css";
+import { useState } from "react";
+import ScaleQuestion from "../components/ScaleQuestion";
 
-function optionsFor(question) {
-  const count = question.max - question.min + 1;
-  return Array.from({ length: count }, (_, i) => question.min + i);
-}
-
-function QuestionCard({ number, question, value, onChange }) {
-  return (
-    <fieldset className="question">
-      <legend>
-        <span className="question-number">{number}</span>
-        {question.question}
-      </legend>
-      <div className="scale">
-        {optionsFor(question).map((option) => (
-          <label key={option} className={value === option ? "option selected" : "option"}>
-            <input
-              type="radio"
-              name={question.id}
-              value={option}
-              checked={value === option}
-              onChange={() => onChange(question.id, option)}
-            />
-            {option}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-export default function QuestionsScreen({ onSubmit, submitting = false, error = null }) {
-  const [questions, setQuestions] = useState([]);
-  const [loadError, setLoadError] = useState(null);
+export default function QuestionsScreen({
+  questions,
+  onSubmit,
+  onBack,
+  submitting = false,
+  error = null,
+}) {
   const [answers, setAnswers] = useState({});
-
-  useEffect(() => {
-    let cancelled = false;
-    getQuestions()
-      .then((data) => !cancelled && setQuestions(data.questions))
-      .catch((err) => !cancelled && setLoadError(err.message));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function handleChange(id, value) {
     setAnswers((current) => ({ ...current, [id]: value }));
@@ -56,26 +19,28 @@ export default function QuestionsScreen({ onSubmit, submitting = false, error = 
     onSubmit(answers);
   }
 
-  if (loadError) {
-    return <p className="status error">Couldn't load the questions: {loadError}</p>;
-  }
-  if (!questions.length) {
-    return <p className="status">Loading questions…</p>;
-  }
-
   const answered = questions.filter((q) => answers[q.id] !== undefined).length;
   const complete = answered === questions.length;
 
   return (
-    <form className="questions-screen" onSubmit={handleSubmit}>
+    <form className="screen questions-screen" onSubmit={handleSubmit}>
       <header className="questions-header">
+        <button type="button" className="link back" onClick={onBack}>
+          ← Back
+        </button>
         <h1>How are you doing?</h1>
-        <p>Answer each question for a typical day or week. There are no right or wrong answers.</p>
+        <p>
+          Answer each question for a typical day or week. There are no right or
+          wrong answers.
+        </p>
       </header>
 
       <div className="progress" aria-live="polite">
         <div className="progress-bar">
-          <div className="progress-fill" style={{ width: `${(answered / questions.length) * 100}%` }} />
+          <div
+            className="progress-fill"
+            style={{ width: `${(answered / questions.length) * 100}%` }}
+          />
         </div>
         <span>
           {answered} of {questions.length} answered
@@ -83,7 +48,7 @@ export default function QuestionsScreen({ onSubmit, submitting = false, error = 
       </div>
 
       {questions.map((question, index) => (
-        <QuestionCard
+        <ScaleQuestion
           key={question.id}
           number={index + 1}
           question={question}
@@ -94,11 +59,17 @@ export default function QuestionsScreen({ onSubmit, submitting = false, error = 
 
       {error && <p className="status error">{error}</p>}
 
-      <button type="submit" className="submit" disabled={!complete || submitting}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={!complete || submitting}
+      >
         {submitting ? "Calculating…" : "See my results"}
       </button>
       {!complete && (
-        <p className="hint">Answer all {questions.length} questions to see your results.</p>
+        <p className="hint">
+          Answer all {questions.length} questions to see your results.
+        </p>
       )}
     </form>
   );

@@ -1,0 +1,277 @@
+.score-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "ring copy"
+    "ring change";
+  align-items: center;
+  column-gap: 28px;
+  row-gap: 14px;
+}
+
+.score-hero .score-ring {
+  grid-area: ring;
+}
+
+.score-copy {
+  grid-area: copy;
+  align-self: end;
+}
+
+.score-change {
+  grid-area: change;
+  align-self: start;
+}
+
+.score-hero.solo {
+  grid-template-areas: "ring copy";
+}
+
+.score-hero.solo .score-copy {
+  align-self: center;
+}
+
+.score-ring {
+  position: relative;
+  flex-shrink: 0;
+  width: 168px;
+  aspect-ratio: 1;
+}
+
+.score-ring::before {
+  content: "";
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--brand-tint), transparent 70%);
+}
+
+.score-ring svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 12;
+}
+
+.ring-arc {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+  animation: ring-draw 1.1s cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+
+.ring-knob {
+  fill: #fff;
+  filter: drop-shadow(0 1px 1.5px rgba(30, 26, 46, 0.35));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring-knob 0.4s 0.95s ease-out both;
+}
+
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.score-number {
+  font-family: var(--serif);
+  font-variation-settings: "SOFT" 100;
+  font-size: 58px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-outof {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.score-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.score-kicker {
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.score-mood {
+  font-family: var(--serif);
+  font-variation-settings: "SOFT" 100;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.score-note {
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge-arrow {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.badge.up {
+  background: var(--coral);
+  color: var(--on-coral);
+}
+
+.badge.neutral {
+  background: var(--neutral-pill);
+  color: var(--text-muted);
+}
+
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: var(--full);
+  }
+}
+
+@keyframes ring-knob {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-arc,
+  .ring-knob {
+    animation: none;
+  }
+}
+
+.score-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.score-bars li {
+  display: grid;
+  grid-template-columns: 112px 1fr 28px;
+  align-items: center;
+  gap: 16px;
+}
+
+.score-name {
+  color: var(--text);
+}
+
+.score-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.score-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--bar);
+  transition: width 0.4s ease;
+}
+
+.score-value {
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.insight {
+  padding: 18px 24px;
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  color: var(--on-brand-soft);
+  font-weight: 500;
+}
+
+@media (max-width: 480px) {
+  .score-hero {
+    grid-template-areas:
+      "ring copy"
+      "change change";
+    column-gap: 18px;
+  }
+
+  .score-copy {
+    align-self: center;
+  }
+
+  .score-ring {
+    width: 120px;
+  }
+
+  .score-number {
+    font-size: 42px;
+  }
+
+  .score-outof {
+    font-size: 11px;
+  }
+
+  .score-kicker {
+    font-size: 11px;
+  }
+
+  .score-mood {
+    font-size: 24px;
+  }
+
+  .score-change .badge {
+    font-size: 14px;
+  }
+
+  .score-bars li {
+    grid-template-columns: 92px 1fr 24px;
+    gap: 12px;
+  }
+}

@@ -1,0 +1,308 @@
+:root {
+  --ground-h: clamp(150px, 27vh, 300px);
+}
+
+.scenery {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  animation: scene-in 0.6s ease both;
+}
+
+.scenery > * {
+  position: absolute;
+}
+
+.sky {
+  inset: 0;
+}
+
+.ground-art {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: var(--ground-h);
+  overflow: visible;
+}
+
+.side-art {
+  display: none;
+  overflow: visible;
+  bottom: calc(var(--ground-h) * 0.35);
+  height: min(68vh, 640px);
+  width: auto;
+  aspect-ratio: 360 / 640;
+}
+
+@media (min-width: 1180px) {
+  .side-art {
+    display: block;
+  }
+
+  .side-art.left {
+    left: max(-40px, calc(50% - 360px - 400px));
+  }
+
+  .side-art.right {
+    right: max(-40px, calc(50% - 360px - 400px));
+  }
+}
+
+.park-sky {
+  background:
+    radial-gradient(
+      120% 70% at 12% 0%,
+      rgba(253, 230, 138, 0.45),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #d9ebff 0%, #eef3ff 38%, var(--page) 70%);
+}
+
+.sunbeams {
+  top: -10%;
+  left: -10%;
+  width: 90%;
+  height: 90%;
+  background: repeating-conic-gradient(
+    from 100deg at 12% 8%,
+    rgba(253, 230, 138, 0.16) 0deg 6deg,
+    transparent 6deg 16deg
+  );
+  mask-image: radial-gradient(ellipse at 12% 8%, #000 0%, transparent 65%);
+  -webkit-mask-image: radial-gradient(
+    ellipse at 12% 8%,
+    #000 0%,
+    transparent 65%
+  );
+}
+
+.sun {
+  top: -46px;
+  right: -46px;
+  width: 150px;
+}
+
+.sun-rays {
+  transform-origin: 120px 120px;
+  animation: spin 120s linear infinite;
+}
+
+.cloud {
+  left: 0;
+  height: auto;
+  opacity: 0.95;
+  animation: drift linear infinite;
+  will-change: transform;
+}
+
+.cloud.far {
+  opacity: 0.7;
+}
+
+.flock {
+  width: 140px;
+  height: 60px;
+  transform-origin: top left;
+  animation: flock-glide 18s ease-in-out infinite alternate;
+}
+
+.bird {
+  position: absolute;
+  height: auto;
+  animation: flap 0.9s ease-in-out infinite alternate;
+  transform-origin: center;
+}
+
+@media (min-width: 760px) {
+  .sun {
+    top: 28px;
+    right: auto;
+    left: max(16px, calc(50% - 360px - 240px));
+    width: clamp(150px, 14vw, 220px);
+  }
+}
+
+@media (max-width: 759px) {
+  .sunbeams {
+    left: auto;
+    right: -10%;
+    transform: scaleX(-1);
+  }
+
+  .flock {
+    display: none;
+  }
+
+  .flock.main {
+    display: block;
+    left: 55% !important;
+    top: 9% !important;
+  }
+}
+
+.city-sky {
+  background:
+    radial-gradient(
+      90% 50% at 50% 100%,
+      rgba(167, 139, 250, 0.2),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 40% at 15% 5%,
+      rgba(196, 181, 253, 0.12),
+      transparent 70%
+    ),
+    linear-gradient(180deg, #1c1438 0%, #16122a 45%, var(--page) 100%);
+}
+
+.star {
+  border-radius: 50%;
+}
+
+.star.twinkle {
+  animation: twinkle ease-in-out infinite alternate;
+}
+
+.shooting-star {
+  width: 130px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #fff);
+  transform: rotate(-28deg);
+  opacity: 0;
+  animation: shoot ease-out infinite;
+}
+
+.sparkle {
+  height: auto;
+  animation: sparkle 3.5s ease-in-out infinite alternate;
+}
+
+.sparkle.small {
+  opacity: 0.8;
+}
+
+.moon {
+  top: -30px;
+  right: -40px;
+  width: 150px;
+  animation: bob 9s ease-in-out infinite alternate;
+}
+
+@media (min-width: 760px) {
+  .moon {
+    top: 24px;
+    right: auto;
+    left: max(16px, calc(50% - 360px - 250px));
+    width: clamp(160px, 15vw, 230px);
+  }
+}
+
+@media (max-width: 759px) {
+  .sparkle.extra {
+    display: none;
+  }
+}
+
+.flicker {
+  animation: flicker 9s steps(1) infinite;
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-30vw);
+  }
+  to {
+    transform: translateX(130vw);
+  }
+}
+
+@keyframes flock-glide {
+  to {
+    translate: -60px 18px;
+  }
+}
+
+@keyframes flap {
+  to {
+    transform: scaleY(0.45);
+  }
+}
+
+@keyframes twinkle {
+  to {
+    opacity: 0.15;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes shoot {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  7% {
+    opacity: 0;
+    translate: -260px 140px;
+  }
+  100% {
+    opacity: 0;
+    translate: -260px 140px;
+  }
+}
+
+@keyframes sparkle {
+  to {
+    transform: scale(0.82) rotate(8deg);
+    opacity: 0.6;
+  }
+}
+
+@keyframes bob {
+  to {
+    translate: 0 10px;
+  }
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.15;
+  }
+  46% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scenery,
+  .scenery * {
+    animation: none !important;
+  }
+
+  .shooting-star {
+    display: none;
+  }
+}

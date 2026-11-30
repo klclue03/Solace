@@ -1,26 +1,115 @@
-async function request(path, options = {}) {
-  const res = await fetch(`/api${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+import { readStorage, writeStorage } from "./storage";
+
+const TOKEN_KEY = "wellbeing.token";
+
+let token = readStorage(TOKEN_KEY);
+let onUnauthorized = () => {};
+
+function storeToken(value) {
+  token = value;
+  writeStorage(TOKEN_KEY, value || null);
+}
+
+export const hasToken = () => Boolean(token);
+
+export function setUnauthorizedHandler(handler) {
+  onUnauthorized = handler;
+}
+
+async function request(path, { raw = false, ...options } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`/api${path}`, { ...options, headers });
+  if (raw && res.ok) return res;
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const detail = body?.detail;
-    const message = Array.isArray(detail) ? detail.map(d => d.msg).join(", ") : detail;
+    const message = Array.isArray(detail)
+      ? detail.map((d) => d.msg).join(", ")
+      : detail;
+    if (res.status === 401 && !path.startsWith("/auth/")) {
+      storeToken(null);
+      onUnauthorized(message);
+    }
     throw new Error(message || `Request failed (${res.status})`);
   }
   return body;
 }
 
+async function startSession(path, username, password) {
+  const session = await request(path, {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+  storeToken(session.token);
+  return session;
+}
+
+export const register = (username, password) =>
+  startSession("/auth/register", username, password);
+
+export const login = (username, password) =>
+  startSession("/auth/login", username, password);
+
+export async function logout() {
+  try {
+    if (token) await request("/auth/logout", { method: "POST" });
+  } finally {
+    storeToken(null);
+  }
+}
+
+export async function getMe() {
+  try {
+    return await request("/auth/me");
+  } catch (err) {
+    storeToken(null);
+    throw err;
+  }
+}
+
 export const getQuestions = () => request("/questions");
 
-export const getHistory = (userId) => request(`/users/${encodeURIComponent(userId)}/responses`);
+export const getHistory = () => request("/me/responses");
 
 export const extractJournal = (entries) =>
-  request("/journal/extract", { method: "POST", body: JSON.stringify({ entries }) });
+  request("/journal/extract", {
+    method: "POST",
+    body: JSON.stringify({ entries }),
+  });
 
-export const submitResponse = ({ userId, answers, source = "survey", journal = null }) =>
+export const submitResponse = ({
+  answers,
+  source = "survey",
+  journal = null,
+}) =>
   request("/responses", {
     method: "POST",
-    body: JSON.stringify({ user_id: userId, answers, source, journal }),
+    body: JSON.stringify({ answers, source, journal }),
   });
+
+export const deleteResponse = (id) =>
+  request(`/me/responses/${id}`, { method: "DELETE" });
+
+export async function deleteAccount(password) {
+  await request("/me", {
+    method: "DELETE",
+    body: JSON.stringify({ password }),
+  });
+  storeToken(null);
+}
+
+export async function downloadExport(format) {
+  const res = await request(`/me/export?format=${format}`, { raw: true });
+  const match = /filename="([^"]+)"/.exec(
+    res.headers.get("Content-Disposition") || "",
+  );
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = match ? match[1] : `wellbeing-export.${format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
