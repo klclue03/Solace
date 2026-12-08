@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import logging
 import os
 import sqlite3
 import sys
@@ -12,9 +13,12 @@ sys.path.insert(0, os.path.join(ROOT, "model"))
 from auth import (DUMMY_HASH, SESSION_DAYS, LoginThrottle, hash_password,  # noqa: E402
                   new_token, token_digest, verify_password)
 from journal import PROMPTS, JournalError, make_extractor  # noqa: E402
+from personalize import Personalizer, PersonalizeError  # noqa: E402
 from scoring import DEFAULT_PREFIX, QUESTIONS, Scorer  # noqa: E402
+from suggestions import load_library, suggest  # noqa: E402
 
 DEFAULT_DB = os.path.join(ROOT, "data", "responses.db")
+log = logging.getLogger("solace.service")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS responses (
@@ -41,6 +45,23 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS consents (
+    username   TEXT NOT NULL REFERENCES users (username),
+    scope      TEXT NOT NULL,
+    granted    INTEGER NOT NULL,
+    version    TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (username, scope)
+);
+CREATE TABLE IF NOT EXISTS suggestion_sets (
+    response_id INTEGER PRIMARY KEY REFERENCES responses (id),
+    username    TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    model       TEXT,
+    items       TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL
+);
 """
 
 ADDED_COLUMNS = {
@@ -49,9 +70,14 @@ ADDED_COLUMNS = {
 }
 
 PRIVACY_NOTICE = (
-    "Your journal is analysed by this service and is never sent to anyone else. "
-    "Your full text is not saved: only the answers we extract and short quotes "
-    "supporting them are stored.")
+    "Your journal is analysed by Solace on its own server. Your full text is never saved: "
+    "only the answers we extract and short quotes supporting them are stored.")
+AI_PRIVACY = (" If you've turned on full-journal sharing in Your data, your full text is also "
+              "given to the AI model running on Solace's server, and you can untick it for any "
+              "entry.")
+
+CONSENT_VERSION = "2026-12-07"
+CONSENT_SCOPES = ("ai_suggestions", "ai_journal_text")
 
 HELPLINE = "https://findahelpline.com (in the US, call or text 988)."
 NOT_ALONE = ("You don't have to face it alone. If you are in immediate danger, please call your "
@@ -66,6 +92,8 @@ SUPPORT_MESSAGES = {
     "info": "If things feel hard, free and confidential support is available at " + HELPLINE,
 }
 
+MAX_ATTEMPTS = 2
+HISTORY_FOR_AI = 5
 MAX_STRESS = 5
 LOW_OVERALL = 10
 SOURCES = ("survey", "journal")
@@ -80,6 +108,10 @@ class UsernameTaken(AuthError):
 
 
 class TooManyAttempts(AuthError):
+    pass
+
+
+class ConsentError(ValueError):
     pass
 
 
@@ -107,6 +139,10 @@ def is_found(info):
     return info["value"] is not None and info["confidence"] != "low"
 
 
+def rounded_scores(result):
+    return {d: round(v) for d, v in dict(result["subscores"], rest=result["rest"]).items()}
+
+
 def changes_since(previous, result):
     if not previous:
         return None
@@ -119,11 +155,13 @@ def changes_since(previous, result):
 
 
 class WellbeingService:
-    def __init__(self, db_path=DEFAULT_DB, model_prefix=DEFAULT_PREFIX):
+    def __init__(self, db_path=DEFAULT_DB, model_prefix=DEFAULT_PREFIX, ai_backend="default"):
         self.db_path = db_path
         self.model_prefix = model_prefix
         self._scorer = None
         self._extractor = None
+        self.library = load_library(QUESTIONS)
+        self.personalizer = Personalizer(self.library, backend=ai_backend)
         self.throttle = LoginThrottle()
         with self._db():
             pass
@@ -150,6 +188,9 @@ class WellbeingService:
 
     def warm_up(self):
         self.extractor.extract({PROMPTS[0]: "I sleep 7 hours."})
+
+    def privacy_notice(self):
+        return PRIVACY_NOTICE + (AI_PRIVACY if self.personalizer.provider else "")
 
     def questions(self):
         return [{"id": i, "label": label(i), "question": QUESTIONS[i][0],
@@ -207,6 +248,9 @@ class WellbeingService:
         response_id = created_at = None
         if save:
             response_id, created_at = self.save(user_id, result, source, details)
+        changes = changes_since(previous, result)
+        ai_personalize = bool(save and not safety_concern and self.personalizer.available
+                              and self.consents(user_id)["ai_suggestions"]["granted"])
 
         return {
             "id": response_id,
@@ -219,8 +263,11 @@ class WellbeingService:
             "rest": result["rest"],
             "answers": result["answers"],
             "previous": previous,
-            "changes": changes_since(previous, result),
+            "changes": changes,
             "support": self.result_support(result, source, safety_concern),
+            "suggestions": suggest(self.library, result["answers"], result["subscores"],
+                                   result["rest"], changes, safety_concern),
+            "ai_personalize": ai_personalize,
         }
 
     @contextmanager
@@ -315,6 +362,8 @@ class WellbeingService:
 
     def delete_response(self, username, response_id):
         with self._db() as con:
+            con.execute("DELETE FROM suggestion_sets WHERE response_id = ? AND username = ?",
+                        (response_id, username))
             cursor = con.execute("DELETE FROM responses WHERE id = ? AND user_id = ?",
                                  (response_id, username))
         return cursor.rowcount > 0
@@ -323,6 +372,8 @@ class WellbeingService:
         self.check_password(username, password, message="Incorrect password.")
         with self._db() as con:
             con.execute("DELETE FROM responses WHERE user_id = ?", (username,))
+            con.execute("DELETE FROM suggestion_sets WHERE username = ?", (username,))
+            con.execute("DELETE FROM consents WHERE username = ?", (username,))
             con.execute("DELETE FROM sessions WHERE username = ?", (username,))
             con.execute("DELETE FROM users WHERE username = ?", (username,))
 
@@ -334,15 +385,20 @@ class WellbeingService:
                 "SELECT id, created_at, source, model_version, overall, rest, subscores, "
                 "answers, extraction FROM responses WHERE user_id = ? ORDER BY created_at, id",
                 (username,)).fetchall()
+            ai_sets = dict(con.execute(
+                "SELECT response_id, items FROM suggestion_sets WHERE username = ? "
+                "AND source = 'ai'", (username,)).fetchall())
         responses = [
             {"id": rid, "created_at": at, "source": source, "model_version": version,
              "overall": overall, "rest": rest, "subscores": json.loads(subscores),
              "answers": json.loads(answers),
-             "journal": json.loads(extraction) if extraction else None}
+             "journal": json.loads(extraction) if extraction else None,
+             "ai_suggestions": json.loads(ai_sets[rid]) if rid in ai_sets else None}
             for rid, at, source, version, overall, rest, subscores, answers, extraction in rows]
         return {"username": username,
                 "account_created_at": account[0] if account else None,
                 "exported_at": timestamp(now()),
+                "consents": self.consents(username),
                 "responses": responses}
 
     def export_csv(self, username):
@@ -359,3 +415,150 @@ class WellbeingService:
                             + [r["subscores"].get(d, "") for d in dimensions]
                             + [r["answers"].get(item, "") for item in self.items])
         return out.getvalue()
+
+    def _check_in(self, username, response_id):
+        with self._db() as con:
+            row = con.execute(
+                "SELECT created_at, source, answers, subscores, rest, overall, extraction "
+                "FROM responses WHERE id = ? AND user_id = ?", (response_id, username)).fetchone()
+            if row is None:
+                return None
+            created_at, source, answers, subscores, rest, overall, extraction = row
+            earlier = con.execute(
+                "SELECT created_at, subscores, rest, overall FROM responses WHERE user_id = ? "
+                "AND (created_at < ? OR (created_at = ? AND id < ?)) "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (username, created_at, created_at, response_id, HISTORY_FOR_AI)).fetchall()
+            stored = con.execute(
+                "SELECT source, items, attempts FROM suggestion_sets WHERE response_id = ?",
+                (response_id,)).fetchone()
+        current = {"subscores": json.loads(subscores), "rest": rest, "overall": overall}
+        recent = [{"created_at": at, "subscores": json.loads(sub), "rest": r, "overall": o}
+                  for at, sub, r, o in earlier]
+        journal = json.loads(extraction) if extraction else None
+        if stored:
+            stored = dict(zip(("source", "items", "attempts"), stored))
+        return {
+            "created_at": created_at,
+            "source": source,
+            "answers": json.loads(answers),
+            **current,
+            "changes": changes_since(recent[0] if recent else None, current),
+            "recent": recent[::-1],
+            "journal": journal,
+            "safety_concern": bool(journal and journal.get("safety_concern")),
+            "stored": stored,
+        }
+
+    def _library_suggestions(self, check_in):
+        return suggest(self.library, check_in["answers"], check_in["subscores"], check_in["rest"],
+                       check_in["changes"], check_in["safety_concern"])
+
+    @staticmethod
+    def _stored_ai(check_in):
+        stored = check_in["stored"]
+        if stored and stored["source"] == "ai":
+            return {"source": "ai", "items": json.loads(stored["items"])}
+        return None
+
+    def suggestions_for(self, username, response_id):
+        check_in = self._check_in(username, response_id)
+        if check_in is None:
+            return None
+        return (self._stored_ai(check_in)
+                or {"source": "library", "items": self._library_suggestions(check_in)})
+
+    def ai_context(self, check_in, rule_based):
+        answers = {QUESTIONS[item][0]: value for item, value in check_in["answers"].items()
+                   if item in QUESTIONS}
+        quotes = []
+        if check_in["journal"]:
+            quotes = [info["evidence"] for info in check_in["journal"]["items"].values()
+                      if info.get("origin") != "follow_up" and info.get("evidence")]
+        return {
+            "check_in_source": check_in["source"],
+            "overall": round(check_in["overall"]),
+            "scores": rounded_scores(check_in),
+            "changes_since_last_check_in": check_in["changes"],
+            "answers": answers,
+            "earlier_check_ins": [{"date": r["created_at"][:10], "overall": round(r["overall"]),
+                                   "scores": rounded_scores(r)} for r in check_in["recent"]],
+            "journal_quotes": quotes,
+            "rule_based_picks": [item["id"] for item in rule_based],
+        }
+
+    def personalize(self, username, response_id, journal_entries=None):
+        check_in = self._check_in(username, response_id)
+        if check_in is None:
+            return None
+        consents = self.consents(username)
+        if not consents["ai_suggestions"]["granted"]:
+            raise ConsentError("Turn on AI suggestions in Your data first.")
+        if journal_entries and not consents["ai_journal_text"]["granted"]:
+            raise ConsentError("Turn on full-journal sharing in Your data first.")
+        if journal_entries and check_in["source"] != "journal":
+            raise ValueError("Journal text can only be shared for a journal check-in.")
+
+        stored_ai = self._stored_ai(check_in)
+        if stored_ai:
+            return stored_ai
+        rule_based = self._library_suggestions(check_in)
+        fallback = {"source": "library", "items": rule_based}
+        attempts = check_in["stored"]["attempts"] if check_in["stored"] else 0
+        if (check_in["safety_concern"] or not self.personalizer.available
+                or attempts >= MAX_ATTEMPTS):
+            return fallback
+
+        journal_text = None
+        if journal_entries:
+            journal_text = "\n\n".join(f"{prompt}\n{text.strip()}" for prompt, text
+                                        in zip(PROMPTS, journal_entries) if text.strip())
+        try:
+            items, model = self.personalizer.personalize(self.ai_context(check_in, rule_based),
+                                                         journal_text)
+            outcome = ("ai", model, json.dumps(items))
+        except PersonalizeError as e:
+            log.warning("personalised suggestions fell back to the library: %s", e)
+            items, outcome = None, ("library", None, None)
+
+        with self._db() as con:
+            con.execute(
+                "INSERT INTO suggestion_sets (response_id, username, source, model, items, "
+                "attempts, created_at) VALUES (?, ?, ?, ?, ?, 1, ?) "
+                "ON CONFLICT (response_id) DO UPDATE SET source = excluded.source, "
+                "model = excluded.model, items = excluded.items, "
+                "attempts = suggestion_sets.attempts + 1, created_at = excluded.created_at",
+                (response_id, username, *outcome, timestamp(now())))
+        return {"source": "ai", "items": items} if items else fallback
+
+    def consents(self, username):
+        with self._db() as con:
+            rows = con.execute("SELECT scope, granted, version, updated_at FROM consents "
+                               "WHERE username = ?", (username,)).fetchall()
+        stored = {scope: (bool(granted), version, at) for scope, granted, version, at in rows}
+        result = {}
+        for scope in CONSENT_SCOPES:
+            granted, version, at = stored.get(scope, (False, None, None))
+            result[scope] = {"granted": granted and version == CONSENT_VERSION,
+                             "version": version, "updated_at": at}
+        return result
+
+    def set_consent(self, username, scope, granted):
+        if scope not in CONSENT_SCOPES:
+            raise ConsentError(f"Unknown consent scope '{scope}'.")
+        if scope == "ai_journal_text" and granted:
+            if not self.consents(username)["ai_suggestions"]["granted"]:
+                raise ConsentError("Turn on AI suggestions before sharing journal text.")
+        scopes = [scope]
+        if scope == "ai_suggestions" and not granted:
+            scopes.append("ai_journal_text")
+        at = timestamp(now())
+        with self._db() as con:
+            for name in scopes:
+                con.execute(
+                    "INSERT INTO consents (username, scope, granted, version, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?) ON CONFLICT (username, scope) DO UPDATE SET "
+                    "granted = excluded.granted, version = excluded.version, "
+                    "updated_at = excluded.updated_at",
+                    (username, name, int(granted), CONSENT_VERSION, at))
+        return self.consents(username)

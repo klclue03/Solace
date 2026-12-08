@@ -5,6 +5,7 @@
 !README.md
 !requirements.txt
 
+!api/interventions.json
 !data/*.csv
 data/*.db
 data/*.db-*

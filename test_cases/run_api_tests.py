@@ -12,11 +12,16 @@ sys.path[:0] = [os.path.join(ROOT, "model"), ROOT]
 
 DB = os.path.join(tempfile.mkdtemp(), "api_test.db")
 os.environ["WELLBEING_DB"] = DB
+os.environ["SOLACE_AI"] = "off"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from api.main import app  # noqa: E402
-from scoring import Scorer  # noqa: E402
+from scoring import QUESTIONS, Scorer  # noqa: E402
+from personalize import OllamaBackend, PersonalizeError, validate  # noqa: E402
+from suggestions import LibraryError, check_library, load_library  # noqa: E402
+
+LIBRARY = {entry["id"]: entry for entry in load_library(QUESTIONS)["interventions"]}
 
 JOURNAL_ENTRIES = [
     "I lose track of time coding for about 5 hours a day. I get through most of my to-do list.",
@@ -305,6 +310,321 @@ def check_data_controls(client, answers):
           client.get("/auth/me", headers=hal).json() == {"username": "hal"})
 
 
+def check_suggestions(client, answers):
+    print("\n== Suggestions ==")
+    sam = sign_up(client, "sam")
+    tired = dict(answers, SLEEP_HOURS=4, DAILY_STRESS=5)
+    result = client.post("/responses", json={"answers": tired}, headers=sam).json()
+    items = result["suggestions"]
+    ids = [item["id"] for item in items]
+    check("result includes 1-3 suggestions", 1 <= len(items) <= 3, ids)
+    check("every suggestion comes from the library", all(i in LIBRARY for i in ids), ids)
+    check("suggestions cover different dimensions",
+          len({item["dimension"] for item in items}) == len(items))
+    check("low sleep and high stress pick sleep and breathing",
+          {"sleep-routine", "paced-breathing"} <= set(ids), ids)
+    check("reasons use the user's own answers",
+          any("4 hours" in item["reason"] for item in items))
+    check("each suggestion has steps, a first step and a source",
+          all(item["steps"] and item["first_step"] and item["source"] for item in items))
+
+    fetched = client.get(f"/me/responses/{result['id']}/suggestions", headers=sam)
+    check("GET suggestions for a saved check-in matches the result",
+          fetched.status_code == 200 and fetched.json()["items"] == items
+          and fetched.json()["source"] == "library")
+    other = sign_up(client, "tess")
+    check("another user's check-in -> 404",
+          client.get(f"/me/responses/{result['id']}/suggestions", headers=other).status_code
+          == 404)
+    check("suggestions without a token -> 401",
+          client.get(f"/me/responses/{result['id']}/suggestions").status_code == 401)
+
+    preview = client.post("/responses", json={"answers": tired, "save": False},
+                          headers=sam).json()
+    check("unsaved preview still gets suggestions", preview["id"] is None
+          and preview["suggestions"])
+
+    crisis = client.post("/journal/extract", json={"entries": [CRISIS_ENTRY]},
+                         headers=sam).json()
+    journal = {"items": crisis["items"], "safety_concern": crisis["safety_concern"]}
+    flagged = client.post("/responses", json={"source": "journal", "answers": answers,
+                                              "journal": journal}, headers=sam).json()
+    check("safety concern -> only gentle suggestions",
+          flagged["suggestions"]
+          and all(LIBRARY[item["id"]]["gentle"] for item in flagged["suggestions"]))
+
+    broken = {"interventions": [dict(LIBRARY["paced-breathing"]),
+                                dict(LIBRARY["paced-breathing"])]}
+    try:
+        check_library(broken, QUESTIONS)
+        rejected = False
+    except LibraryError:
+        rejected = True
+    check("library check rejects duplicate ids", rejected)
+
+
+def check_consents(client):
+    print("\n== Consent ==")
+    uma = sign_up(client, "uma")
+    body = client.get("/me/consents", headers=uma).json()
+    check("consents default to off with a policy version",
+          body["policy_version"] and not body["ai_suggestions"]["granted"]
+          and not body["ai_journal_text"]["granted"])
+    check("consents without a token -> 401", client.get("/me/consents").status_code == 401)
+
+    def put(scope, granted, headers=uma):
+        return client.put(f"/me/consents/{scope}", json={"granted": granted}, headers=headers)
+
+    check("journal text can't be shared before AI suggestions are on (409)",
+          put("ai_journal_text", True).status_code == 409)
+    check("unknown scope -> 422", put("marketing", True).status_code == 422)
+
+    on = put("ai_suggestions", True).json()
+    check("granting AI suggestions is recorded with a timestamp",
+          on["ai_suggestions"]["granted"] and on["ai_suggestions"]["updated_at"])
+    both = put("ai_journal_text", True).json()
+    check("journal text can then be granted", both["ai_journal_text"]["granted"])
+    off = put("ai_suggestions", False).json()
+    check("revoking AI suggestions also revokes journal text",
+          not off["ai_suggestions"]["granted"] and not off["ai_journal_text"]["granted"])
+
+    put("ai_suggestions", True)
+    con = sqlite3.connect(DB)
+    con.execute("UPDATE consents SET version = '2000-01-01' WHERE username = 'uma'")
+    con.commit()
+    con.close()
+    stale = client.get("/me/consents", headers=uma).json()
+    check("consent given under an older policy version no longer counts",
+          not stale["ai_suggestions"]["granted"]
+          and stale["ai_suggestions"]["version"] == "2000-01-01")
+
+    put("ai_suggestions", True)
+    exported = client.get("/me/export?format=json", headers=uma).json()
+    check("JSON export includes consents", exported["consents"]["ai_suggestions"]["granted"])
+    client.request("DELETE", "/me", json={"password": PASSWORD}, headers=uma)
+    check("deleting the account removes its consents",
+          query("SELECT COUNT(*) FROM consents WHERE username = 'uma'")[0][0] == 0)
+
+
+class FakeOllama:
+    def __init__(self, models=("llama3.1:8b",)):
+        self.models = None if models is None else list(models)
+        self.calls = []
+        self.replies = []
+
+    def reply(self, suggestions=None, done_reason="stop", error=None):
+        self.replies.append((suggestions, done_reason, error))
+
+    def get(self, url, timeout):
+        if self.models is None:
+            raise ConnectionRefusedError()
+        return {"models": [{"name": name} for name in self.models]}
+
+    def post(self, url, body, timeout):
+        self.calls.append(dict(body, url=url))
+        suggestions, done_reason, error = self.replies.pop(0)
+        if error:
+            raise error
+        return {"model": body["model"], "done_reason": done_reason,
+                "message": {"role": "assistant",
+                            "content": json.dumps({"suggestions": suggestions})}}
+
+    def backend(self):
+        return OllamaBackend(get=self.get, post=self.post)
+
+
+GOOD_REASON = "You mentioned getting about four hours of sleep, which can drain your energy."
+GOOD_STEP = "Tonight, set an alarm 30 minutes before bed as a cue to start winding down."
+
+
+def proposal(item_id, reason=GOOD_REASON, first_step=GOOD_STEP):
+    return {"id": item_id, "reason": reason, "first_step": first_step}
+
+
+def check_personalization(client, answers):
+    print("\n== AI-personalised suggestions ==")
+    service = client.app.state.service
+    library = service.library
+    vic = sign_up(client, "vic")
+    tired = dict(answers, SLEEP_HOURS=4, DAILY_STRESS=5)
+
+    def submit(headers=vic, **body):
+        return client.post("/responses", json={"answers": tired, **body}, headers=headers).json()
+
+    def personalize(response_id, headers=vic, **body):
+        return client.post(f"/me/responses/{response_id}/suggestions/personalize",
+                           json=body, headers=headers)
+
+    first = submit()
+    check("without consent the result doesn't ask for AI", first["ai_personalize"] is False)
+    check("personalising without consent -> 409", personalize(first["id"]).status_code == 409)
+
+    client.put("/me/consents/ai_suggestions", json={"granted": True}, headers=vic)
+    check("consents report AI as unavailable when it's off",
+          client.get("/me/consents", headers=vic).json()["ai_available"] is False)
+    second = submit()
+    check("with AI off the result doesn't ask for AI", second["ai_personalize"] is False)
+    unavailable = personalize(second["id"]).json()
+    check("with AI off personalising returns the library suggestions",
+          unavailable["source"] == "library" and unavailable["items"] == second["suggestions"])
+
+    fake = FakeOllama()
+    service.personalizer.backend = fake.backend()
+    check("consents report AI as available when Ollama is ready",
+          client.get("/me/consents", headers=vic).json()["ai_available"] is True)
+    result = submit()
+    check("with consent and Ollama ready the result asks for AI", result["ai_personalize"] is True)
+
+    fake.reply([proposal("sleep-routine"), proposal("paced-breathing")])
+    body = personalize(result["id"]).json()
+    check("valid AI output -> source 'ai'", body["source"] == "ai", body)
+    check("AI items keep the library's title, steps and source",
+          body["items"][0]["title"] == library_title(library, "sleep-routine")
+          and body["items"][0]["steps"] and body["items"][0]["source"])
+    check("AI reason and first step are used", body["items"][0]["reason"] == GOOD_REASON
+          and body["items"][0]["first_step"] == GOOD_STEP)
+
+    sent = fake.calls[-1]
+    system, message = (m["content"] for m in sent["messages"])
+    check("request goes to the local Ollama chat API",
+          sent["url"].endswith("/api/chat") and sent["model"] == "llama3.1:8b"
+          and sent["stream"] is False)
+    check("system prompt includes the library", "sleep-routine" in system)
+    check("output is constrained to library ids by a JSON schema",
+          "sleep-routine" in sent["format"]["properties"]["suggestions"]["items"]
+          ["properties"]["id"]["enum"])
+    check("the username is not sent", "vic" not in message.lower().split())
+    check("no journal text is sent for a survey check-in", "<journal>" not in message)
+
+    calls = len(fake.calls)
+    again = personalize(result["id"]).json()
+    check("personalising again reuses the stored result without a new call",
+          again == body and len(fake.calls) == calls)
+    fetched = client.get(f"/me/responses/{result['id']}/suggestions", headers=vic).json()
+    check("GET suggestions returns the stored AI result", fetched["source"] == "ai"
+          and fetched["items"] == body["items"])
+
+    for label, reply in [
+        ("empty reply", dict(suggestions=None)),
+        ("connection error", dict(error=ConnectionResetError())),
+        ("truncated output", dict(suggestions=[], done_reason="length")),
+        ("unsafe text", dict(suggestions=[proposal(
+            "paced-breathing", reason="Your doctor said you should see https://example.com")])),
+    ]:
+        check_in = submit()
+        fake.reply(**reply)
+        fell_back = personalize(check_in["id"]).json()
+        check(f"{label} -> library suggestions", fell_back["source"] == "library"
+              and fell_back["items"] == check_in["suggestions"])
+
+    retry = submit()
+    fake.reply(error=RuntimeError("overloaded"))
+    personalize(retry["id"])
+    fake.reply([proposal("sleep-routine")])
+    check("a failed attempt can be retried", personalize(retry["id"]).json()["source"] == "ai")
+    capped = submit()
+    fake.reply(error=RuntimeError("a"))
+    fake.reply(error=RuntimeError("b"))
+    personalize(capped["id"])
+    personalize(capped["id"])
+    calls = len(fake.calls)
+    personalize(capped["id"])
+    check("no more calls after two failed attempts", len(fake.calls) == calls)
+
+    secret = "my-neighbour-zebra-phrase"
+    entries = list(JOURNAL_ENTRIES)
+    entries[0] += " " + secret
+    extracted = client.post("/journal/extract", json={"entries": entries}, headers=vic).json()
+    journal = {"items": extracted["items"], "safety_concern": extracted["safety_concern"]}
+    journal_answers = {**tired, **{k: v["value"] for k, v in extracted["items"].items()
+                                   if v["value"] is not None}}
+    written = client.post("/responses", json={"source": "journal", "answers": journal_answers,
+                                              "journal": journal}, headers=vic).json()
+    check("journal text without full-journal consent -> 409",
+          personalize(written["id"], journal_entries=entries).status_code == 409)
+    client.put("/me/consents/ai_journal_text", json={"granted": True}, headers=vic)
+    check("journal text for a survey check-in -> 422",
+          personalize(result["id"], journal_entries=entries).status_code == 422)
+    fake.reply([proposal("daily-walk")])
+    shared = personalize(written["id"], journal_entries=entries).json()
+    message = fake.calls[-1]["messages"][1]["content"]
+    check("with consent the journal text is sent", shared["source"] == "ai"
+          and "<journal>" in message and secret in message)
+    with open(DB, "rb") as f:
+        check("the journal text is never stored", secret.encode() not in f.read())
+
+    crisis = client.post("/journal/extract", json={"entries": [CRISIS_ENTRY]},
+                         headers=vic).json()
+    flagged = client.post("/responses", json={
+        "source": "journal", "answers": answers,
+        "journal": {"items": crisis["items"], "safety_concern": crisis["safety_concern"]}},
+        headers=vic).json()
+    calls = len(fake.calls)
+    gentle = personalize(flagged["id"]).json()
+    check("safety concern -> no AI request, gentle library suggestions",
+          flagged["ai_personalize"] is False and gentle["source"] == "library"
+          and len(fake.calls) == calls)
+
+    other = sign_up(client, "wren")
+    check("another user's check-in -> 404", personalize(result["id"], other).status_code == 404)
+
+    exported = client.get("/me/export?format=json", headers=vic).json()
+    by_id = {r["id"]: r for r in exported["responses"]}
+    check("JSON export includes AI suggestions",
+          by_id[result["id"]]["ai_suggestions"] == body["items"]
+          and by_id[first["id"]]["ai_suggestions"] is None)
+    client.delete(f"/me/responses/{result['id']}", headers=vic)
+    check("deleting a check-in removes its AI suggestions",
+          query("SELECT COUNT(*) FROM suggestion_sets WHERE response_id = ?", result["id"])[0][0]
+          == 0)
+    client.request("DELETE", "/me", json={"password": PASSWORD}, headers=vic)
+    check("deleting the account removes all its AI suggestions",
+          query("SELECT COUNT(*) FROM suggestion_sets WHERE username = 'vic'")[0][0] == 0)
+    service.personalizer.backend = None
+
+    items = validate({"suggestions": [proposal("sleep-routine"), proposal("sleep-routine"),
+                                      proposal("made-up"), proposal("daily-walk", reason="ok"),
+                                      proposal("paced-breathing",
+                                               first_step="Ask about medication for this."),
+                                      proposal("three-good-things")]}, library)
+    check("validation drops repeats, unknown ids, too-short and unsafe text",
+          [i["id"] for i in items] == ["sleep-routine", "three-good-things"],
+          [i["id"] for i in items])
+    try:
+        validate({"suggestions": [proposal("made-up")]}, library)
+        raised = False
+    except PersonalizeError:
+        raised = True
+    check("validation with nothing usable raises", raised)
+
+
+def check_ollama_status(client, service):
+    print("\n== Ollama status ==")
+    olive = sign_up(client, "olive")
+
+    def status():
+        return client.get("/me/consents", headers=olive).json()
+
+    service.personalizer.backend = FakeOllama(models=None).backend()
+    check("Ollama not running -> AI unavailable", status()["ai_available"] is False)
+    service.personalizer.backend = FakeOllama(models=["mistral:7b"]).backend()
+    check("model not pulled -> AI unavailable", status()["ai_available"] is False)
+    service.personalizer.backend = FakeOllama().backend()
+    check("model pulled -> AI available and named",
+          status()["ai_available"] is True
+          and status()["ai_provider"] == {"name": "llama3.1:8b via Ollama"})
+    notice = client.get("/questions").json()["privacy_notice"]
+    check("privacy notice says the model runs on Solace's server",
+          "running on Solace's server" in notice)
+    service.personalizer.backend = None
+    check("with AI off the privacy notice doesn't mention it",
+          "AI" not in client.get("/questions").json()["privacy_notice"])
+
+
+def library_title(library, item_id):
+    return next(e["title"] for e in library["interventions"] if e["id"] == item_id)
+
+
 def main():
     with TestClient(app) as client:
         questions, version = check_basics(client)
@@ -314,6 +634,10 @@ def main():
         check_validation(client, answers)
         check_journal(client, questions)
         check_data_controls(client, answers)
+        check_suggestions(client, answers)
+        check_consents(client)
+        check_personalization(client, answers)
+        check_ollama_status(client, client.app.state.service)
     print(f"\n{sum(results)}/{len(results)} API checks passed")
 
 

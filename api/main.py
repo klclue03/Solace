@@ -11,10 +11,11 @@ from pydantic import BaseModel, Field
 API_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [API_DIR, os.path.join(os.path.dirname(API_DIR), "model")]
 from journal import PROMPTS, JournalError  # noqa: E402
-from service import (DEFAULT_DB, PRIVACY_NOTICE, AuthError, TooManyAttempts,  # noqa: E402
-                     UsernameTaken, WellbeingService)
+from service import (CONSENT_VERSION, DEFAULT_DB, AuthError, ConsentError,  # noqa: E402
+                     TooManyAttempts, UsernameTaken, WellbeingService)
 
 Confidence = Literal["low", "medium", "high"]
+ConsentScope = Literal["ai_suggestions", "ai_journal_text"]
 Source = Literal["survey", "journal"]
 JournalAnswer = Annotated[str, Field(max_length=10_000)]
 USERNAME_RULES = {"min_length": 3, "max_length": 100, "pattern": r"^[A-Za-z0-9_.\-]+$"}
@@ -113,6 +114,54 @@ class Changes(BaseModel):
     rest: float
 
 
+class Suggestion(BaseModel):
+    id: str
+    title: str
+    dimension: str
+    reason: str
+    first_step: str
+    steps: list[str]
+    why_it_helps: str
+    source: str
+
+
+class SuggestionsOut(BaseModel):
+    response_id: int
+    source: Literal["library", "ai"] = Field(
+        description="'ai' when the AI model personalised the ideas, 'library' for the "
+                    "rule-based ones.")
+    items: list[Suggestion]
+
+
+class PersonalizeIn(BaseModel):
+    journal_entries: Optional[list[JournalAnswer]] = Field(
+        default=None, max_length=len(PROMPTS),
+        description="This check-in's journal answers, only if the user chose to share them. "
+                    "Used for this request and never stored.")
+
+
+class ConsentRecord(BaseModel):
+    granted: bool
+    version: Optional[str]
+    updated_at: Optional[str]
+
+
+class AIProvider(BaseModel):
+    name: str = Field(description="The AI model, which runs on Solace's own server.")
+
+
+class ConsentsOut(BaseModel):
+    policy_version: str
+    ai_available: bool = Field(description="Whether AI suggestions are set up on this server.")
+    ai_provider: Optional[AIProvider]
+    ai_suggestions: ConsentRecord
+    ai_journal_text: ConsentRecord
+
+
+class ConsentIn(BaseModel):
+    granted: bool
+
+
 class ResultOut(BaseModel):
     id: Optional[int]
     user_id: str
@@ -126,6 +175,9 @@ class ResultOut(BaseModel):
     previous: Optional[Previous]
     changes: Optional[Changes]
     support: Optional[Support]
+    suggestions: list[Suggestion]
+    ai_personalize: bool = Field(
+        description="True when the client should ask for AI-personalised suggestions.")
 
 
 class HistoryOut(BaseModel):
@@ -213,7 +265,7 @@ def me(username: str = Depends(current_user)):
 @app.get("/questions", response_model=QuestionsOut)
 def questions(service: WellbeingService = Depends(get_service)):
     return {"model_version": service.model_version, "questions": service.questions(),
-            "journal_prompts": PROMPTS, "privacy_notice": PRIVACY_NOTICE}
+            "journal_prompts": PROMPTS, "privacy_notice": service.privacy_notice()}
 
 
 @app.post("/journal/extract", response_model=JournalOut)
@@ -279,3 +331,51 @@ def delete_my_account(body: PasswordConfirmation = Body(...),
     except AuthError as e:
         raise HTTPException(status_code=403, detail=str(e))
     return Response(status_code=204)
+
+
+@app.get("/me/responses/{response_id}/suggestions", response_model=SuggestionsOut)
+def my_suggestions(response_id: int = Path(ge=1),
+                   username: str = Depends(current_user),
+                   service: WellbeingService = Depends(get_service)):
+    suggestions = service.suggestions_for(username, response_id)
+    if suggestions is None:
+        raise HTTPException(status_code=404, detail="Check-in not found.")
+    return {"response_id": response_id, **suggestions}
+
+
+@app.post("/me/responses/{response_id}/suggestions/personalize", response_model=SuggestionsOut)
+def personalize_suggestions(body: PersonalizeIn = Body(default_factory=PersonalizeIn),
+                            response_id: int = Path(ge=1),
+                            username: str = Depends(current_user),
+                            service: WellbeingService = Depends(get_service)):
+    try:
+        suggestions = service.personalize(username, response_id, body.journal_entries)
+    except ConsentError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if suggestions is None:
+        raise HTTPException(status_code=404, detail="Check-in not found.")
+    return {"response_id": response_id, **suggestions}
+
+
+def ai_status(service):
+    return {"policy_version": CONSENT_VERSION, "ai_available": service.personalizer.available,
+            "ai_provider": service.personalizer.provider}
+
+
+@app.get("/me/consents", response_model=ConsentsOut)
+def my_consents(username: str = Depends(current_user),
+                service: WellbeingService = Depends(get_service)):
+    return {**ai_status(service), **service.consents(username)}
+
+
+@app.put("/me/consents/{scope}", response_model=ConsentsOut)
+def update_consent(body: ConsentIn, scope: ConsentScope = Path(),
+                   username: str = Depends(current_user),
+                   service: WellbeingService = Depends(get_service)):
+    try:
+        consents = service.set_consent(username, scope, body.granted)
+    except ConsentError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {**ai_status(service), **consents}

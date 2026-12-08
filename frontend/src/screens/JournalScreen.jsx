@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { extractJournal } from "../api";
+import { useEffect, useState } from "react";
+import { extractJournal, getConsents } from "../api";
+import FormFooter from "../components/FormFooter";
 import ScaleQuestion from "../components/ScaleQuestion";
 import SupportMessage from "../components/SupportMessage";
 
@@ -55,11 +56,16 @@ function WriteStep({
         </label>
       ))}
 
-      {error && <p className="status error">{error}</p>}
-
-      <button type="submit" className="primary" disabled={!hasText || busy}>
-        {busy ? "Reading your journal…" : "Continue"}
-      </button>
+      <FormFooter
+        error={error}
+        hint={
+          !hasText && "Write something for at least one prompt to continue."
+        }
+      >
+        <button type="submit" className="primary" disabled={!hasText || busy}>
+          {busy ? "Reading your journal…" : "Continue"}
+        </button>
+      </FormFooter>
     </form>
   );
 }
@@ -69,6 +75,9 @@ function ReviewStep({
   extraction,
   answers,
   setAnswer,
+  canShare,
+  share,
+  setShare,
   onSubmit,
   onBack,
   submitting,
@@ -98,10 +107,13 @@ function ReviewStep({
 
       {found.length > 0 && (
         <section className="journal-section">
-          <h2>From your journal</h2>
-          <p>
-            We read these from what you wrote. Change any that don't look right.
-          </p>
+          <header>
+            <h2>From your journal</h2>
+            <p>
+              We read these from what you wrote. Change any that don't look
+              right.
+            </p>
+          </header>
           {found.map((question) => {
             const info = extraction.items[question.id];
             return (
@@ -121,8 +133,10 @@ function ReviewStep({
 
       {unclear.length > 0 && (
         <section className="journal-section">
-          <h2>A few more questions</h2>
-          <p>Your journal didn't cover these clearly.</p>
+          <header>
+            <h2>A few more questions</h2>
+            <p>Your journal didn't cover these clearly.</p>
+          </header>
           {unclear.map((question) => {
             const info = extraction.items[question.id];
             return (
@@ -144,18 +158,32 @@ function ReviewStep({
         </section>
       )}
 
-      {error && <p className="status error">{error}</p>}
-
-      <button
-        type="submit"
-        className="primary"
-        disabled={!complete || submitting}
-      >
-        {submitting ? "Calculating…" : "See my results"}
-      </button>
-      {!complete && (
-        <p className="hint">Answer every question above to see your results.</p>
+      {canShare && (
+        <label className="checkbox share-journal">
+          <input
+            type="checkbox"
+            checked={share}
+            onChange={(event) => setShare(event.target.checked)}
+          />
+          <span>
+            Let the AI on Solace's server read this entry's full text to
+            personalise my ideas. Solace won't save it.
+          </span>
+        </label>
       )}
+
+      <FormFooter
+        error={error}
+        hint={!complete && "Answer every question above to see your results."}
+      >
+        <button
+          type="submit"
+          className="primary"
+          disabled={!complete || submitting}
+        >
+          {submitting ? "Calculating…" : "See my results"}
+        </button>
+      </FormFooter>
     </form>
   );
 }
@@ -174,6 +202,24 @@ export default function JournalScreen({
   const [answers, setAnswers] = useState({});
   const [busy, setBusy] = useState(false);
   const [extractError, setExtractError] = useState(null);
+  const [canShare, setCanShare] = useState(false);
+  const [share, setShare] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    getConsents()
+      .then(
+        (consents) =>
+          !cancelled &&
+          setCanShare(
+            consents.ai_available && consents.ai_journal_text.granted,
+          ),
+      )
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function analyse() {
     setBusy(true);
@@ -216,11 +262,18 @@ export default function JournalScreen({
       setAnswer={(id, value) =>
         setAnswers((current) => ({ ...current, [id]: value }))
       }
+      canShare={canShare}
+      share={share}
+      setShare={setShare}
       onSubmit={() =>
-        onSubmit(answers, {
-          items: extraction.items,
-          safety_concern: extraction.safety_concern,
-        })
+        onSubmit(
+          answers,
+          {
+            items: extraction.items,
+            safety_concern: extraction.safety_concern,
+          },
+          canShare && share && !extraction.safety_concern ? entries : null,
+        )
       }
       onBack={() => setExtraction(null)}
       submitting={submitting}

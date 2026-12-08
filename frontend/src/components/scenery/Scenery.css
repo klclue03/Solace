@@ -103,6 +103,11 @@
   opacity: 0.7;
 }
 
+.flock.by-sun {
+  top: 24%;
+  left: 12%;
+}
+
 .flock {
   width: 140px;
   height: 60px;
@@ -117,22 +122,32 @@
   transform-origin: center;
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1180px) {
   .sun {
-    top: 28px;
+    top: 12px;
     right: auto;
-    left: max(16px, calc(50% - 360px - 240px));
-    width: clamp(150px, 14vw, 220px);
+    left: max(8px, calc(50% - 360px - 330px));
+    width: clamp(150px, 13vw, 200px);
+  }
+
+  .flock.by-sun {
+    top: 136px;
+    left: min(
+      calc(max(8px, 50% - 690px) + clamp(150px, 13vw, 200px) - 12px),
+      calc(50% - 360px - 125px)
+    );
   }
 }
 
-@media (max-width: 759px) {
+@media (max-width: 1179px) {
   .sunbeams {
     left: auto;
     right: -10%;
     transform: scaleX(-1);
   }
+}
 
+@media (max-width: 759px) {
   .flock {
     display: none;
   }
@@ -193,12 +208,12 @@
   animation: bob 9s ease-in-out infinite alternate;
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1180px) {
   .moon {
-    top: 24px;
+    top: 12px;
     right: auto;
-    left: max(16px, calc(50% - 360px - 250px));
-    width: clamp(160px, 15vw, 230px);
+    left: max(8px, calc(50% - 360px - 330px));
+    width: clamp(160px, 14vw, 210px);
   }
 }
 

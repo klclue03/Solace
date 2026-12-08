@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { getSuggestions } from "../api";
 import { Insight, ScoreBars, ScoreHero } from "../components/Scores";
+import Suggestions from "../components/Suggestions";
 import { capitalize, changesBetween, formatDate } from "../format";
 
 const HEIGHT = 220;
@@ -178,6 +180,27 @@ function CheckInList({ responses, onDelete, deletingId }) {
   );
 }
 
+function useSuggestions(responseId) {
+  const [state, setState] = useState({ id: null, items: null, source: null });
+  useEffect(() => {
+    let cancelled = false;
+    getSuggestions(responseId)
+      .then((data) => !cancelled && setState({ id: responseId, ...data }))
+      .catch(
+        () =>
+          !cancelled && setState({ id: responseId, items: [], source: null }),
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [responseId]);
+  return {
+    loading: state.id !== responseId,
+    items: state.items,
+    source: state.source,
+  };
+}
+
 export default function HistoryScreen({
   responses,
   onStart,
@@ -187,6 +210,7 @@ export default function HistoryScreen({
 }) {
   const latest = responses[responses.length - 1];
   const changes = changesBetween(responses[responses.length - 2], latest);
+  const suggestions = useSuggestions(latest.id);
 
   return (
     <section className="screen">
@@ -213,6 +237,12 @@ export default function HistoryScreen({
           </button>
         </div>
       </div>
+
+      <Suggestions
+        items={suggestions.items}
+        source={suggestions.source}
+        loading={suggestions.loading}
+      />
 
       {responses.length > 1 && (
         <div className="card">

@@ -30,6 +30,7 @@ export default function App() {
   const [username, setUsername] = useState(null);
   const [history, setHistory] = useState([]);
   const [result, setResult] = useState(null);
+  const [sharedJournal, setSharedJournal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -94,12 +95,13 @@ export default function App() {
     signedOut();
   }
 
-  async function submit(answers, journal = null) {
+  async function submit(answers, journal = null, journalEntries = null) {
     setBusy(true);
     setError(null);
     try {
       const source = journal ? "journal" : "survey";
       setResult(await submitResponse({ answers, source, journal }));
+      setSharedJournal(journalEntries);
       go("result");
     } catch (err) {
       setError(err.message);
@@ -233,6 +235,7 @@ export default function App() {
     result: result && (
       <ResultScreen
         result={result}
+        journalEntries={sharedJournal}
         onViewHistory={viewHistory}
         onNewCheckIn={() => go("mode")}
       />

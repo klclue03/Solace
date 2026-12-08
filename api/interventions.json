@@ -1,0 +1,249 @@
+{
+  "version": "2026-12-07",
+  "review_status": "Draft: to be reviewed by a qualified mental-health professional before real-world use.",
+  "interventions": [
+    {
+      "id": "sleep-routine",
+      "title": "Build a steady sleep routine",
+      "dimensions": ["rest"],
+      "triggers": [
+        {"item": "SLEEP_HOURS", "op": "<", "value": 7, "reason": "You said you usually sleep about {value} {hours} a night."}
+      ],
+      "why_it_helps": "Regular sleep and wake times, a wind-down period and a calm sleep environment are linked to better sleep quality, which supports mood and energy during the day.",
+      "first_step": "Pick a wake-up time you can keep every day this week, including weekends.",
+      "steps": [
+        "Keep the same wake-up time every day.",
+        "Spend the last 30 minutes before bed away from bright screens and work.",
+        "Keep your bedroom dark, quiet and cool.",
+        "Avoid caffeine in the late afternoon and evening."
+      ],
+      "source": "Irish, Kline, Gunn, Buysse & Hall (2015). The role of sleep hygiene in promoting public health. Sleep Medicine Reviews.",
+      "gentle": true
+    },
+    {
+      "id": "paced-breathing",
+      "title": "Try a few minutes of slow breathing",
+      "dimensions": ["calm"],
+      "triggers": [
+        {"item": "DAILY_STRESS", "op": ">=", "value": 4, "reason": "You rated your daily stress {value} out of 5."}
+      ],
+      "why_it_helps": "Slowing your breathing to around six breaths a minute is associated with feeling calmer and less tense.",
+      "first_step": "Next time you feel tense, breathe in for 4 seconds and out for 6 seconds, ten times.",
+      "steps": [
+        "Sit comfortably and rest a hand on your stomach.",
+        "Breathe in gently through your nose for about 4 seconds.",
+        "Breathe out slowly for about 6 seconds.",
+        "Repeat for 2 to 5 minutes."
+      ],
+      "source": "Zaccaro et al. (2018). How breath-control can change your life: a systematic review on psycho-physiological correlates of slow breathing. Frontiers in Human Neuroscience.",
+      "gentle": true
+    },
+    {
+      "id": "mindful-pause",
+      "title": "Take a short mindful pause each day",
+      "dimensions": ["calm"],
+      "triggers": [
+        {"item": "WEEKLY_MEDITATION", "op": "<=", "value": 1, "reason": "You get time to reflect or meditate about {value} {times} a week."}
+      ],
+      "why_it_helps": "Brief, regular mindfulness practice is associated with lower stress and better emotional well-being in healthy adults.",
+      "first_step": "Set a daily reminder for a 5-minute pause to notice your breath and surroundings.",
+      "steps": [
+        "Choose a regular moment, such as after lunch.",
+        "Sit quietly and notice your breathing for a few minutes.",
+        "When your mind wanders, gently bring it back without judging yourself."
+      ],
+      "source": "Khoury, Sharma, Rush & Fournier (2015). Mindfulness-based stress reduction for healthy individuals: a meta-analysis. Journal of Psychosomatic Research.",
+      "gentle": true
+    },
+    {
+      "id": "real-time-off",
+      "title": "Plan some real time off",
+      "dimensions": ["calm", "rest"],
+      "triggers": [
+        {"item": "LOST_VACATION", "op": ">=", "value": 6, "reason": "You said you usually lose about {value} days of holiday a year."}
+      ],
+      "why_it_helps": "Mentally switching off from work, relaxing and doing things you choose all help people recover from everyday pressure.",
+      "first_step": "Put one block of time off in your calendar in the next month, even if it is a single afternoon.",
+      "steps": [
+        "Book the time off before your calendar fills up.",
+        "Turn off work notifications while you are away.",
+        "Plan something restful or enjoyable rather than catching up on chores."
+      ],
+      "source": "Sonnentag & Fritz (2007). The Recovery Experience Questionnaire. Journal of Occupational Health Psychology.",
+      "gentle": false
+    },
+    {
+      "id": "expressive-writing",
+      "title": "Write about what's been on your mind",
+      "dimensions": ["calm"],
+      "triggers": [
+        {"item": "DAILY_SHOUTING", "op": ">=", "value": 5, "reason": "You mentioned shouting or sulking about {value} times in a typical week."}
+      ],
+      "why_it_helps": "Writing privately about difficult thoughts and feelings for a few days in a row has been linked to improvements in well-being.",
+      "first_step": "Spend 15 minutes writing freely about something that has been bothering you, just for yourself.",
+      "steps": [
+        "Find a private, quiet moment.",
+        "Write for about 15 minutes about your thoughts and feelings on one situation.",
+        "Don't worry about spelling or structure; nobody else needs to read it.",
+        "If it feels too upsetting, stop and do something calming instead."
+      ],
+      "source": "Pennebaker (1997). Writing about emotional experiences as a therapeutic process. Psychological Science.",
+      "gentle": false
+    },
+    {
+      "id": "daily-walk",
+      "title": "Add a short daily walk",
+      "dimensions": ["active"],
+      "triggers": [
+        {"item": "DAILY_STEPS", "op": "<=", "value": 4, "reason": "You walk about {value} thousand steps a day."}
+      ],
+      "why_it_helps": "Even modest amounts of regular physical activity, below public-health targets, are linked to a lower risk of low mood.",
+      "first_step": "Take a 10-minute walk at the same time each day this week.",
+      "steps": [
+        "Pick a time that fits your day, such as after lunch.",
+        "Start with 10 minutes and add a little each week.",
+        "Walk with someone or listen to something you enjoy to make it easier to keep going."
+      ],
+      "source": "Pearce et al. (2022). Association between physical activity and risk of depression: a systematic review and meta-analysis. JAMA Psychiatry.",
+      "gentle": true
+    },
+    {
+      "id": "fruit-veg",
+      "title": "Add one more serving of fruit or veg",
+      "dimensions": ["active"],
+      "triggers": [
+        {"item": "FRUITS_VEGGIES", "op": "<=", "value": 2, "reason": "You eat about {value} {servings} of fruit and vegetables a day."}
+      ],
+      "why_it_helps": "Eating more fruit and vegetables has been linked to small improvements in vitality, motivation and flourishing.",
+      "first_step": "Add a piece of fruit or a handful of vegetables to one meal each day this week.",
+      "steps": [
+        "Keep easy options visible, such as fruit on the counter.",
+        "Add vegetables to meals you already eat.",
+        "Build up gradually towards five servings a day."
+      ],
+      "source": "Conner et al. (2017). Let them eat fruit! The effect of fruit and vegetable consumption on psychological well-being in young adults. PLoS ONE.",
+      "gentle": false
+    },
+    {
+      "id": "time-in-nature",
+      "title": "Spend some time in nature",
+      "dimensions": ["active", "calm"],
+      "triggers": [
+        {"item": "PLACES_VISITED", "op": "<=", "value": 2, "reason": "You visit about {value} new {places} a year."}
+      ],
+      "why_it_helps": "People who spend around two hours a week in green spaces tend to report better health and well-being.",
+      "first_step": "Visit a park, green space or waterside this week and spend 20 minutes there.",
+      "steps": [
+        "Find a green space near you.",
+        "Aim for about two hours a week in total, spread however you like.",
+        "Try somewhere new now and then."
+      ],
+      "source": "White et al. (2019). Spending at least 120 minutes a week in nature is associated with good health and wellbeing. Scientific Reports.",
+      "gentle": true
+    },
+    {
+      "id": "reach-out",
+      "title": "Reach out to someone you trust",
+      "dimensions": ["social"],
+      "triggers": [
+        {"item": "CORE_CIRCLE", "op": "<=", "value": 2, "reason": "You counted {value} {people} as very close to you."},
+        {"item": "SOCIAL_NETWORK", "op": "<=", "value": 3, "reason": "You interact with about {value} {people} on a typical day."}
+      ],
+      "why_it_helps": "Strong social relationships are one of the most consistent predictors of long-term health and well-being.",
+      "first_step": "Send a message to one person you'd like to hear from, just to check in.",
+      "steps": [
+        "Think of someone you feel comfortable with.",
+        "Send a short message or call, with no agenda.",
+        "Suggest a regular catch-up, even a short one.",
+        "Consider a group or club around something you enjoy."
+      ],
+      "source": "Holt-Lunstad, Smith & Layton (2010). Social relationships and mortality risk: a meta-analytic review. PLoS Medicine.",
+      "gentle": true
+    },
+    {
+      "id": "acts-of-kindness",
+      "title": "Do a few small acts of kindness",
+      "dimensions": ["giving", "social"],
+      "triggers": [
+        {"item": "SUPPORTING_OTHERS", "op": "<=", "value": 2, "reason": "You said you help about {value} {people} achieve a better life."},
+        {"item": "DONATION", "op": "<=", "value": 1, "reason": "You rated how often you donate time or money {value} out of 5."}
+      ],
+      "why_it_helps": "Doing kind things for others, especially several on one day, has been shown to increase happiness.",
+      "first_step": "Choose one day this week and do three small kind things for other people.",
+      "steps": [
+        "Plan a few simple acts, such as helping a neighbour or thanking a colleague.",
+        "Try doing several on the same day.",
+        "Notice how you feel afterwards."
+      ],
+      "source": "Lyubomirsky, Sheldon & Schkade (2005). Pursuing happiness: the architecture of sustainable change. Review of General Psychology.",
+      "gentle": false
+    },
+    {
+      "id": "schedule-enjoyment",
+      "title": "Schedule something you enjoy",
+      "dimensions": ["engagement"],
+      "triggers": [
+        {"item": "TIME_FOR_PASSION", "op": "<=", "value": 1, "reason": "You spend about {value} {hours} a day on what you're passionate about."},
+        {"item": "FLOW", "op": "<=", "value": 2, "reason": "You're fully absorbed in what you do for about {value} {hours} a day."}
+      ],
+      "why_it_helps": "Planning enjoyable and meaningful activities ahead of time, rather than waiting until you feel like it, is a well-established way to lift mood.",
+      "first_step": "Put one activity you enjoy into your calendar for this week, like any other appointment.",
+      "steps": [
+        "List a few activities that you enjoy or that feel meaningful.",
+        "Schedule one or two of them at specific times.",
+        "Do them even if you don't feel like it beforehand, then notice how you feel."
+      ],
+      "source": "Dimidjian, Barrera, Martell, Muñoz & Lewinsohn (2011). The origins and current status of behavioral activation treatments for depression. Annual Review of Clinical Psychology.",
+      "gentle": false
+    },
+    {
+      "id": "if-then-plans",
+      "title": "Make if-then plans for your goals",
+      "dimensions": ["engagement"],
+      "triggers": [
+        {"item": "TODO_COMPLETED", "op": "<=", "value": 4, "reason": "You rated how well you complete your weekly to-do list {value} out of 10."}
+      ],
+      "why_it_helps": "Linking a task to a specific situation (\"if it's 9am, then I'll ...\") makes people much more likely to follow through.",
+      "first_step": "Pick one task you've been putting off and write: \"When ___ happens, I will ___.\"",
+      "steps": [
+        "Choose one important task.",
+        "Decide exactly when and where you'll do it.",
+        "Write it as an if-then plan and keep it somewhere visible."
+      ],
+      "source": "Gollwitzer & Sheeran (2006). Implementation intentions and goal achievement: a meta-analysis of effects and processes. Advances in Experimental Social Psychology.",
+      "gentle": false
+    },
+    {
+      "id": "best-possible-self",
+      "title": "Imagine your best possible future",
+      "dimensions": ["engagement"],
+      "triggers": [
+        {"item": "LIVE_VISION", "op": "<=", "value": 2, "reason": "You said your life vision is clear for about {value} {years} ahead."}
+      ],
+      "why_it_helps": "Writing about the life you'd like to have, as if things went well, has been linked to more optimism and better mood.",
+      "first_step": "Spend 15 minutes writing about your life a few years from now, if things go as well as they reasonably could.",
+      "steps": [
+        "Imagine your life in a few years, with things having gone well.",
+        "Write about it in detail: work, relationships, health, interests.",
+        "Note one small step you could take towards it."
+      ],
+      "source": "King (2001). The health benefits of writing about life goals. Personality and Social Psychology Bulletin.",
+      "gentle": false
+    },
+    {
+      "id": "three-good-things",
+      "title": "Write down three good things",
+      "dimensions": ["engagement", "calm"],
+      "triggers": [],
+      "why_it_helps": "Noting three things that went well each day, and why, has been shown to increase happiness for months afterwards.",
+      "first_step": "Tonight, write down three things that went well today and why they happened.",
+      "steps": [
+        "Each evening, think of three things that went well.",
+        "Write them down, with a sentence about why each happened.",
+        "Keep going for a week."
+      ],
+      "source": "Seligman, Steen, Park & Peterson (2005). Positive psychology progress: empirical validation of interventions. American Psychologist.",
+      "gentle": true
+    }
+  ]
+}

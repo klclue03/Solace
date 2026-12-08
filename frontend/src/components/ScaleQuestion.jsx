@@ -1,3 +1,4 @@
+import { useId } from "react";
 import "./ScaleQuestion.css";
 
 function optionsFor(question, extra) {
@@ -11,6 +12,7 @@ function optionsFor(question, extra) {
 }
 
 export default function ScaleQuestion({
+  id,
   number,
   question,
   value,
@@ -18,15 +20,25 @@ export default function ScaleQuestion({
   extraOption,
   children,
 }) {
+  const options = optionsFor(question, extraOption);
+  const labelId = useId();
   return (
-    <fieldset className="question">
-      <legend>
+    <div
+      id={id}
+      className="question"
+      role="radiogroup"
+      aria-labelledby={labelId}
+    >
+      <p className="question-label">
         {number != null && <span className="question-number">{number}</span>}
-        {question.question}
-      </legend>
+        <span id={labelId}>{question.question}</span>
+      </p>
       {children}
-      <div className="scale">
-        {optionsFor(question, extraOption).map((option) => (
+      <div
+        className={options.length > 7 ? "scale wide" : "scale"}
+        style={{ "--options": options.length }}
+      >
+        {options.map((option) => (
           <label
             key={option}
             className={value === option ? "option selected" : "option"}
@@ -42,6 +54,6 @@ export default function ScaleQuestion({
           </label>
         ))}
       </div>
-    </fieldset>
+    </div>
   );
 }

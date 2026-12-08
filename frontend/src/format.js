@@ -24,3 +24,5 @@ export function changesBetween(before, after) {
     ),
   };
 }
+
+export const questionAnchor = (id) => `question-${id}`;

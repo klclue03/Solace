@@ -113,3 +113,20 @@ export async function downloadExport(format) {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export const getSuggestions = (responseId) =>
+  request(`/me/responses/${responseId}/suggestions`);
+
+export const personalizeSuggestions = (responseId, journalEntries = null) =>
+  request(`/me/responses/${responseId}/suggestions/personalize`, {
+    method: "POST",
+    body: JSON.stringify({ journal_entries: journalEntries }),
+  });
+
+export const getConsents = () => request("/me/consents");
+
+export const setConsent = (scope, granted) =>
+  request(`/me/consents/${scope}`, {
+    method: "PUT",
+    body: JSON.stringify({ granted }),
+  });

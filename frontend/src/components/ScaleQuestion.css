@@ -1,14 +1,20 @@
 .progress {
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 0;
-  background: var(--page);
+  padding: 12px 20px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   color: var(--text-muted);
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .progress-bar {
@@ -35,21 +41,17 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow);
   min-width: 0;
 }
 
-.question legend {
-  float: left;
-  width: 100%;
+.question-label {
   display: flex;
+  align-items: flex-start;
   gap: 14px;
-  padding: 0;
   color: var(--text);
   font-weight: 500;
-}
-
-.question legend + * {
-  clear: both;
+  line-height: 1.45;
 }
 
 .question-number {
@@ -66,16 +68,17 @@
 }
 
 .scale {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--options), minmax(0, 1fr));
   gap: 8px;
+  max-width: calc(var(--options) * 62px);
 }
 
 .option {
   position: relative;
-  min-width: 46px;
+  min-width: 0;
   height: 46px;
-  padding: 0 10px;
+  padding: 0 4px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   display: inline-flex;
@@ -113,4 +116,25 @@
 .option:has(input:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .progress {
+    padding: 10px 16px;
+    font-size: 14px;
+  }
+
+  .question {
+    gap: 12px;
+    padding: 18px;
+  }
+
+  .question-label {
+    gap: 12px;
+  }
+
+  .scale.wide {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    max-width: none;
+  }
 }

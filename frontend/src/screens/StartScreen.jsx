@@ -113,15 +113,15 @@ export function SignInScreen({
 export function ModeScreen({ username, isFirst, onChoose, onBack }) {
   return (
     <section className="screen">
-      {!isFirst && (
-        <button type="button" className="link back" onClick={onBack}>
-          ← Back to progress
-        </button>
-      )}
-      <div className="stack-tight">
+      <header>
+        {!isFirst && (
+          <button type="button" className="link back" onClick={onBack}>
+            ← Back to progress
+          </button>
+        )}
         <h1>{isFirst ? `Welcome, ${username}` : "New check-in"}</h1>
-        <p className="muted">How would you like to check in today?</p>
-      </div>
+        <p>How would you like to check in today?</p>
+      </header>
       <div className="mode-options">
         <button
           type="button"

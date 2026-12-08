@@ -1,0 +1,99 @@
+.personalizing {
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.personalizing:empty {
+  display: none;
+}
+
+.suggestion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--dot);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.suggestion-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.suggestion-dot {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.suggestion h3 {
+  font-size: 18px;
+}
+
+.suggestion-meta {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.suggestion-step {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-tint);
+  font-size: 15px;
+}
+
+.suggestion-step strong {
+  color: var(--brand);
+}
+
+.suggestion-more summary {
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.suggestion-more ol {
+  margin: 12px 0;
+  padding-left: 22px;
+  font-size: 15px;
+}
+
+.suggestion-more ol li + li {
+  margin-top: 4px;
+}
+
+.suggestion-more p {
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.suggestion-more .suggestion-source {
+  margin-top: 8px;
+  font-size: 13px;
+  font-style: italic;
+}
+
+@media (max-width: 560px) {
+  .suggestion {
+    padding: 16px;
+  }
+}

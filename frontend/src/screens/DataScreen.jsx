@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { deleteAccount, downloadExport } from "../api";
+import ConsentCard from "../components/ConsentCard";
 
 function ExportCard({ count }) {
   const [busy, setBusy] = useState(null);
@@ -21,10 +22,11 @@ function ExportCard({ count }) {
     <div className="card">
       <h2>Download your data</h2>
       <p>
-        Get a copy of your account and all {count} check-in
-        {count === 1 ? "" : "s"}. JSON includes everything, including the short
-        journal quotes we saved. CSV has one row per check-in with your scores
-        and answers, ready for a spreadsheet.
+        Get a copy of your account and{" "}
+        {count === 1 ? "your 1 check-in" : `all ${count} check-ins`}. JSON
+        includes everything, including the short journal quotes we saved. CSV
+        has one row per check-in with your scores and answers, ready for a
+        spreadsheet.
       </p>
       <div className="actions">
         <button
@@ -117,6 +119,7 @@ export default function DataScreen({ username, count, onBack, onDeleted }) {
         <p>You're in control of everything saved to your account.</p>
       </header>
       <ExportCard count={count} />
+      <ConsentCard />
       <DeleteAccountCard username={username} onDeleted={onDeleted} />
     </section>
   );

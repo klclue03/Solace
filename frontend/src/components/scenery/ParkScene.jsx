@@ -318,8 +318,8 @@ function Cloud({ className, style }) {
 
 const r = seeded(11);
 const FLOCKS = [
-  { top: "13%", left: "64%", scale: 1, birds: 7 },
-  { top: "24%", left: "12%", scale: 0.8, birds: 5 },
+  { name: "main", top: "13%", left: "64%", scale: 1, birds: 7 },
+  { name: "by-sun", scale: 0.8, birds: 5 },
   { top: "8%", left: "36%", scale: 0.65, birds: 4 },
 ].map((f) => ({
   ...f,
@@ -359,7 +359,7 @@ export default function ParkScene() {
       {FLOCKS.map((f, i) => (
         <div
           key={i}
-          className={i === 0 ? "flock main" : "flock"}
+          className={f.name ? `flock ${f.name}` : "flock"}
           style={{ top: f.top, left: f.left, transform: `scale(${f.scale})` }}
         >
           {f.birds.map((b, j) => (

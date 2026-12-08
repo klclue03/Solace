@@ -22,15 +22,28 @@
   gap: 20px;
 }
 
-.screen > header {
+.screen > header,
+.journal-section > header {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  padding-top: 8px;
+  padding: 24px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
 }
 
-.screen > header p {
+.journal-section > header {
+  gap: 4px;
+  padding: 18px 24px;
+}
+
+.screen > header p,
+.journal-section > header p {
   color: var(--text-muted);
 }
 
@@ -127,8 +140,19 @@ button.primary.danger {
 }
 
 button:disabled {
-  opacity: 0.45;
   cursor: not-allowed;
+}
+
+button.primary:disabled,
+button.secondary:disabled {
+  border-color: var(--neutral-pill);
+  background: var(--neutral-pill);
+  color: var(--text-muted);
+  filter: none;
+}
+
+button.link:disabled {
+  opacity: 0.5;
 }
 
 button.wide {
@@ -232,6 +256,24 @@ button.link.back {
   outline-offset: 0;
 }
 
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--on-brand-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .checkbox {
   display: flex;
   gap: 10px;
@@ -242,6 +284,14 @@ button.link.back {
 .checkbox input {
   margin-top: 3px;
   accent-color: var(--brand);
+}
+
+.share-journal {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--glass);
+  color: var(--text);
 }
 
 .auth-screen {
@@ -330,11 +380,6 @@ button.link.back {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.journal-section > p {
-  margin-top: -6px;
-  color: var(--text-muted);
 }
 
 .evidence {
@@ -451,11 +496,60 @@ button.link.back {
   border-color: var(--danger);
 }
 
+.form-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.form-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 20px;
+}
+
+.form-footer-row .hint {
+  flex: 1 1 220px;
+}
+
 @media (max-width: 560px) {
   .card {
     padding: 22px;
     gap: 20px;
     border-radius: 20px;
+  }
+
+  .screen > header {
+    padding: 20px;
+  }
+
+  .journal-section > header {
+    padding: 16px 20px;
+  }
+
+  .journal-prompt {
+    padding: 18px;
+  }
+
+  .form-footer {
+    padding: 18px;
+  }
+
+  .form-footer-row {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .form-footer-row .hint {
+    flex: none;
   }
 
   .inset {

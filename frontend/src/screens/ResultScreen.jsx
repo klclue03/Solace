@@ -1,7 +1,56 @@
+import { useEffect, useState } from "react";
+import { personalizeSuggestions } from "../api";
 import { Insight, ScoreBars, ScoreHero } from "../components/Scores";
+import Suggestions from "../components/Suggestions";
 import SupportMessage from "../components/SupportMessage";
 
-export default function ResultScreen({ result, onViewHistory, onNewCheckIn }) {
+const requests = new Map();
+
+function personalizeOnce(id, journalEntries) {
+  if (!requests.has(id)) {
+    requests.set(id, personalizeSuggestions(id, journalEntries));
+  }
+  return requests.get(id);
+}
+
+function usePersonalized(result, journalEntries) {
+  const [state, setState] = useState({
+    id: null,
+    source: "library",
+    items: null,
+  });
+  const wanted = result.ai_personalize && result.id != null;
+
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    personalizeOnce(result.id, journalEntries)
+      .then((data) => !cancelled && setState({ id: result.id, ...data }))
+      .catch(
+        () =>
+          !cancelled &&
+          setState({ id: result.id, source: "library", items: null }),
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, result.id, journalEntries]);
+
+  const done = state.id === result.id;
+  return {
+    items: (done && state.items) || result.suggestions,
+    source: done ? state.source : "library",
+    personalizing: wanted && !done,
+  };
+}
+
+export default function ResultScreen({
+  result,
+  journalEntries = null,
+  onViewHistory,
+  onNewCheckIn,
+}) {
+  const suggestions = usePersonalized(result, journalEntries);
   const note = `Higher than ${Math.round(result.overall)}% of people in our reference data`;
 
   return (
@@ -27,6 +76,11 @@ export default function ResultScreen({ result, onViewHistory, onNewCheckIn }) {
           </button>
         </div>
       </div>
+      <Suggestions
+        items={suggestions.items}
+        source={suggestions.source}
+        personalizing={suggestions.personalizing}
+      />
     </section>
   );
 }
