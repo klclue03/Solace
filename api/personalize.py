@@ -9,8 +9,11 @@ from suggestions import LIMIT, item_for
 
 log = logging.getLogger("solace.personalize")
 
-OLLAMA_MODEL = os.environ.get("SOLACE_OLLAMA_MODEL", "llama3.1:8b")
+OLLAMA_MODEL = os.environ.get("SOLACE_OLLAMA_MODEL", "qwen3.5:9b")
 OLLAMA_URL = os.environ.get("SOLACE_OLLAMA_URL", "http://localhost:11434")
+THINK_SETTINGS = {"default": None, "false": False, "off": False, "true": True, "on": True,
+                  "low": "low", "medium": "medium", "high": "high"}
+OLLAMA_THINK = THINK_SETTINGS.get(os.environ.get("SOLACE_OLLAMA_THINK", "false").lower(), False)
 OLLAMA_TIMEOUT = 180
 AVAILABILITY_TTL = 30
 MIN_TEXT, MAX_TEXT = 15, 280
@@ -149,8 +152,10 @@ def http_get(url, timeout):
 
 
 class OllamaBackend:
-    def __init__(self, model=OLLAMA_MODEL, url=OLLAMA_URL, post=http_post, get=http_get):
+    def __init__(self, model=OLLAMA_MODEL, url=OLLAMA_URL, think=OLLAMA_THINK,
+                 post=http_post, get=http_get):
         self.model = model
+        self.think = think
         self.url = url.rstrip("/")
         self.post, self.get = post, get
         self._checked_at, self._available = 0.0, False
@@ -172,14 +177,17 @@ class OllamaBackend:
         return self._available
 
     def complete(self, system, user, schema):
-        response = self.post(f"{self.url}/api/chat", {
+        body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
             "format": schema,
             "stream": False,
             "options": {"temperature": 0.3},
-        }, OLLAMA_TIMEOUT)
+        }
+        if self.think is not None:
+            body["think"] = self.think
+        response = self.post(f"{self.url}/api/chat", body, OLLAMA_TIMEOUT)
         if response.get("done_reason") not in (None, "stop"):
             raise PersonalizeError(f"unexpected done reason {response.get('done_reason')}")
         text = (response.get("message") or {}).get("content")

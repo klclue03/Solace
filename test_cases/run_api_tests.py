@@ -417,7 +417,7 @@ def check_consents(client):
 
 
 class FakeOllama:
-    def __init__(self, models=("llama3.1:8b",)):
+    def __init__(self, models=("qwen3.5:9b",)):
         self.models = None if models is None else list(models)
         self.calls = []
         self.replies = []
@@ -439,8 +439,8 @@ class FakeOllama:
                 "message": {"role": "assistant",
                             "content": json.dumps({"suggestions": suggestions})}}
 
-    def backend(self):
-        return OllamaBackend(get=self.get, post=self.post)
+    def backend(self, think=False):
+        return OllamaBackend(get=self.get, post=self.post, think=think)
 
 
 GOOD_REASON = "You mentioned getting about four hours of sleep, which can drain your energy."
@@ -497,8 +497,9 @@ def check_personalization(client, answers):
     sent = fake.calls[-1]
     system, message = (m["content"] for m in sent["messages"])
     check("request goes to the local Ollama chat API",
-          sent["url"].endswith("/api/chat") and sent["model"] == "llama3.1:8b"
+          sent["url"].endswith("/api/chat") and sent["model"] == "qwen3.5:9b"
           and sent["stream"] is False)
+    check("thinking is off by default", sent["think"] is False)
     check("system prompt includes the library", "sleep-routine" in system)
     check("output is constrained to library ids by a JSON schema",
           "sleep-routine" in sent["format"]["properties"]["suggestions"]["items"]
@@ -617,15 +618,19 @@ def check_ollama_status(client, service):
 
     service.personalizer.backend = FakeOllama(models=None).backend()
     check("Ollama not running -> AI unavailable", status()["ai_available"] is False)
-    service.personalizer.backend = FakeOllama(models=["mistral:7b"]).backend()
+    service.personalizer.backend = FakeOllama(models=["llama3.1:8b"]).backend()
     check("model not pulled -> AI unavailable", status()["ai_available"] is False)
     service.personalizer.backend = FakeOllama().backend()
     check("model pulled -> AI available and named",
           status()["ai_available"] is True
-          and status()["ai_provider"] == {"name": "llama3.1:8b via Ollama"})
+          and status()["ai_provider"] == {"name": "qwen3.5:9b via Ollama"})
     notice = client.get("/questions").json()["privacy_notice"]
     check("privacy notice says the model runs on Solace's server",
           "running on Solace's server" in notice)
+    default = FakeOllama()
+    default.reply([proposal("sleep-routine")])
+    default.backend(think=None).complete("system", "user", {})
+    check("thinking can be left to the model", "think" not in default.calls[-1])
     service.personalizer.backend = None
     check("with AI off the privacy notice doesn't mention it",
           "AI" not in client.get("/questions").json()["privacy_notice"])
