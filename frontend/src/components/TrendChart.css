@@ -1,0 +1,390 @@
+.trend-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trend-toolbar,
+.trend-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.trend-ranges,
+.trend-zoom {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.trend-chip {
+  min-width: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.trend-chip.icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.trend-chip:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.trend-chip[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: 0 1px 3px rgba(30, 26, 46, 0.12);
+}
+
+.trend-chip:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.trend-chip:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.trend-wrap {
+  position: relative;
+  width: 100%;
+  min-height: 240px;
+}
+
+.trend {
+  display: block;
+  overflow: visible;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.trend.zoomed {
+  cursor: grab;
+}
+
+.trend.zoomed:active {
+  cursor: grabbing;
+}
+
+.trend-axis {
+  stroke: var(--border-strong);
+}
+
+.trend-grid {
+  stroke: var(--border);
+  stroke-dasharray: 4 6;
+}
+
+.trend-label {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-title {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trend-line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.trend-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.trend-hit {
+  fill: transparent;
+}
+
+.trend-shape {
+  stroke-width: 3;
+  transition:
+    transform 0.15s ease,
+    stroke-width 0.15s ease;
+}
+
+.trend-marker.survey .trend-shape {
+  fill: var(--surface);
+  stroke: var(--brand);
+}
+
+.trend-marker.journal .trend-shape {
+  fill: var(--coral);
+  stroke: var(--surface);
+}
+
+.trend-marker.group .trend-shape {
+  fill: var(--brand);
+  stroke: var(--surface);
+}
+
+.trend-marker.group.journal .trend-shape {
+  stroke: var(--coral);
+}
+
+.trend-marker.active .trend-shape,
+.trend-marker:hover .trend-shape,
+.trend-marker:focus-visible .trend-shape {
+  stroke-width: 5;
+}
+
+.trend-marker:focus-visible .trend-hit {
+  stroke: var(--brand);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+
+.trend-count {
+  fill: var(--on-brand);
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.trend-info {
+  position: absolute;
+  z-index: 2;
+  width: 280px;
+  max-width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  pointer-events: none;
+  animation: trend-info-in 0.12s ease-out;
+}
+
+@keyframes trend-info-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.trend-info > * + * {
+  margin-top: 8px;
+}
+
+.trend-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trend-info-head .tag.source-journal {
+  background: color-mix(in srgb, var(--coral) 22%, transparent);
+  color: var(--text);
+}
+
+.trend-info-date {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.trend-info-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  color: var(--text-muted);
+}
+
+.trend-info-score strong {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.trend-info-score .delta {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trend-info-score .delta.up {
+  color: var(--success);
+}
+
+.trend-info-score .delta.down {
+  color: var(--danger);
+}
+
+.trend-info-extremes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.trend-info-extremes dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.trend-info-extremes dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.trend-info-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.trend-info-quotes {
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.trend-info-quotes li + li {
+  margin-top: 4px;
+}
+
+.trend-info-note {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.trend-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.trend-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.trend-key.survey {
+  border: 2.5px solid var(--brand);
+  background: var(--surface);
+}
+
+.trend-key.journal {
+  margin-left: 10px;
+  border-radius: 2px;
+  background: var(--coral);
+  transform: rotate(45deg) scale(0.9);
+}
+
+.trend-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.trend-hint .narrow-only {
+  display: none;
+}
+
+.trend-info-score {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 560px) {
+  .trend-hint .wide-only {
+    display: none;
+  }
+
+  .trend-hint .narrow-only {
+    display: inline;
+  }
+}
+
+.trend-info.interactive {
+  pointer-events: auto;
+}
+
+.trend-info-back {
+  font-size: 13px;
+}
+
+.trend-info-list {
+  max-height: 168px;
+  margin: 0 -8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.trend-info-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trend-info-list button:hover,
+.trend-info-list button:focus-visible {
+  background: var(--brand-tint);
+  outline: none;
+}
+
+.trend-info-list .trend-key {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.trend-info-list-when {
+  flex: 1;
+}
+
+.trend-info-list strong {
+  font-family: var(--serif);
+  font-size: 17px;
+}

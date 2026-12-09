@@ -94,6 +94,7 @@ SUPPORT_MESSAGES = {
 
 MAX_ATTEMPTS = 2
 HISTORY_FOR_AI = 5
+HISTORY_QUOTES = 3
 MAX_STRESS = 5
 LOW_OVERALL = 10
 SOURCES = ("survey", "journal")
@@ -137,6 +138,15 @@ def support(level):
 
 def is_found(info):
     return info["value"] is not None and info["confidence"] != "low"
+
+
+def journal_quotes(journal, limit=None):
+    quotes = []
+    for info in (journal or {}).get("items", {}).values():
+        quote = (info.get("evidence") or "").strip()
+        if info.get("origin") != "follow_up" and quote and quote not in quotes:
+            quotes.append(quote)
+    return quotes[:limit]
 
 
 def rounded_scores(result):
@@ -303,11 +313,14 @@ class WellbeingService:
     def history(self, user_id):
         with self._db() as con:
             rows = con.execute(
-                "SELECT id, created_at, source, model_version, overall, subscores, rest "
-                "FROM responses WHERE user_id = ? ORDER BY created_at, id", (user_id,)).fetchall()
+                "SELECT id, created_at, source, model_version, overall, subscores, rest, "
+                "extraction FROM responses WHERE user_id = ? ORDER BY created_at, id",
+                (user_id,)).fetchall()
         return [{"id": rid, "created_at": at, "source": source, "model_version": version,
-                 "overall": overall, "subscores": json.loads(subscores), "rest": rest}
-                for rid, at, source, version, overall, subscores, rest in rows]
+                 "overall": overall, "subscores": json.loads(subscores), "rest": rest,
+                 "journal_quotes": journal_quotes(json.loads(extraction) if extraction else None,
+                                                  HISTORY_QUOTES)}
+                for rid, at, source, version, overall, subscores, rest, extraction in rows]
 
     def last_result(self, user_id):
         entries = self.history(user_id)
@@ -471,10 +484,6 @@ class WellbeingService:
     def ai_context(self, check_in, rule_based):
         answers = {QUESTIONS[item][0]: value for item, value in check_in["answers"].items()
                    if item in QUESTIONS}
-        quotes = []
-        if check_in["journal"]:
-            quotes = [info["evidence"] for info in check_in["journal"]["items"].values()
-                      if info.get("origin") != "follow_up" and info.get("evidence")]
         return {
             "check_in_source": check_in["source"],
             "overall": round(check_in["overall"]),
@@ -483,7 +492,7 @@ class WellbeingService:
             "answers": answers,
             "earlier_check_ins": [{"date": r["created_at"][:10], "overall": round(r["overall"]),
                                    "scores": rounded_scores(r)} for r in check_in["recent"]],
-            "journal_quotes": quotes,
+            "journal_quotes": journal_quotes(check_in["journal"]),
             "rule_based_picks": [item["id"] for item in rule_based],
         }
 

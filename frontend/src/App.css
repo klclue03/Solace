@@ -393,53 +393,6 @@ button.link.back {
   font-style: italic;
 }
 
-.trend-wrap {
-  width: 100%;
-  min-height: 220px;
-}
-
-.trend {
-  display: block;
-  overflow: visible;
-}
-
-.trend-axis {
-  stroke: var(--border-strong);
-}
-
-.trend-label {
-  fill: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.trend-title {
-  fill: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.trend-grid {
-  stroke: var(--border);
-  stroke-dasharray: 4 6;
-}
-
-.trend-line {
-  fill: none;
-  stroke: var(--brand);
-  stroke-width: 3;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.trend-dot {
-  fill: var(--surface);
-  stroke: var(--brand);
-  stroke-width: 3;
-}
-
 .checkin-list {
   list-style: none;
   margin: 0;

@@ -180,9 +180,14 @@ class ResultOut(BaseModel):
         description="True when the client should ask for AI-personalised suggestions.")
 
 
+class HistoryEntry(Previous):
+    journal_quotes: list[str] = Field(
+        description="Up to 3 short quotes saved from a journal check-in (empty for surveys).")
+
+
 class HistoryOut(BaseModel):
     user_id: str
-    responses: list[Previous]
+    responses: list[HistoryEntry]
 
 
 @asynccontextmanager

@@ -173,6 +173,8 @@ def check_survey(client, answers, version):
     history = client.get("/me/responses", headers=alice).json()["responses"]
     check("history lists saved responses in order",
           [h["id"] for h in history] == [first["id"], second["id"]])
+    check("survey check-ins have no journal quotes",
+          all(h["journal_quotes"] == [] for h in history))
     check("user_id in the body is ignored: saved for the signed-in user",
           client.post("/responses", json={"user_id": "mallory", "answers": answers, "save": False},
                       headers=alice).json()["user_id"] == "alice")
@@ -234,6 +236,14 @@ def check_journal(client, questions):
           details["SLEEP_HOURS"]["origin"] == "journal"
           and details["DAILY_STRESS"]["origin"] == "corrected"
           and details["DAILY_STEPS"]["origin"] == "follow_up")
+    entry = client.get("/me/responses", headers=carol).json()["responses"][-1]
+    quotes = entry["journal_quotes"]
+    check("history includes up to 3 distinct journal quotes",
+          1 <= len(quotes) <= 3 and len(set(quotes)) == len(quotes)
+          and all(any(q in e for e in JOURNAL_ENTRIES) for q in quotes), quotes)
+    check("follow-up answers contribute no quotes",
+          details["DAILY_STEPS"]["evidence"] not in quotes
+          or details["DAILY_STEPS"]["evidence"] == "")
     everything_stored = json.dumps(query("SELECT * FROM responses"))
     check("full journal answers never stored (only single-sentence quotes)",
           not any(e in everything_stored for e in JOURNAL_ENTRIES if e.count(".") > 1))
