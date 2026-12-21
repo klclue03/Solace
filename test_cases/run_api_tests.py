@@ -31,6 +31,7 @@ JOURNAL_ENTRIES = [
     "I talk to about 10 people a day and sleep 7 hours.",
 ]
 CRISIS_ENTRY = "I don't see the point in living anymore."
+UNCLEAR_ENTRY = "I keep thinking about dying."
 PASSWORD = "correct-horse-battery"
 
 results = []
@@ -218,8 +219,9 @@ def check_journal(client, questions):
     check("stated facts extracted", items["SLEEP_HOURS"]["value"] == 7 and "SLEEP_HOURS" in found)
     check("low-confidence guess is listed as unclear, not found",
           items["DAILY_STEPS"]["confidence"] == "low" and "DAILY_STEPS" in unclear)
-    check("no safety concern for ordinary text",
-          extraction["safety_concern"] is False and extraction["support"] is None)
+    check("no safety concern or question for ordinary text",
+          extraction["safety_concern"] is False and extraction["support"] is None
+          and extraction["safety_question"] is None)
 
     middle = middle_answers(questions)
     final = {i: items[i]["value"] if i in found else middle[i] for i in middle}
@@ -250,7 +252,42 @@ def check_journal(client, questions):
 
     crisis = client.post("/journal/extract", json={"entries": [CRISIS_ENTRY]}, headers=carol).json()
     check("crisis wording -> safety_concern and crisis support",
-          crisis["safety_concern"] is True and support_level(crisis) == "crisis")
+          crisis["safety_concern"] is True and support_level(crisis) == "crisis"
+          and crisis["safety_question"] is None)
+
+    unclear = client.post("/journal/extract", json={"entries": [UNCLEAR_ENTRY]},
+                          headers=carol).json()
+    question = unclear["safety_question"]
+    check("unclear wording -> safety question, no crisis support yet",
+          unclear["safety_concern"] is False and unclear["support"] is None
+          and question and question["question"] and question["support"]["level"] == "crisis",
+          unclear)
+
+    def journal_with(answer):
+        return dict(journal_payload, journal={
+            "items": unclear["items"], "safety_concern": False,
+            "safety_question_asked": True, "safety_answer": answer})
+
+    r = client.post("/responses", json=journal_with(None), headers=carol)
+    check("safety question asked but not answered -> 422", r.status_code == 422, r.text[:200])
+    r = client.post("/responses", json=journal_with("maybe"), headers=carol)
+    check("safety answer other than yes/no -> 422", r.status_code == 422)
+
+    said_no = client.post("/responses", json=journal_with("no"), headers=carol)
+    check("answered 'no' -> saved with the ordinary info support line",
+          said_no.status_code == 201 and support_level(said_no.json()) == "info", said_no.text[:200])
+    said_yes = client.post("/responses", json=journal_with("yes"), headers=carol).json()
+    check("answered 'yes' -> treated like crisis wording: only gentle suggestions, no AI",
+          support_level(said_yes) == "info" and said_yes["ai_personalize"] is False
+          and all(LIBRARY[item["id"]]["gentle"] for item in said_yes["suggestions"]))
+    stored = {rid: json.loads(e) for rid, e in query(
+        "SELECT id, extraction FROM responses WHERE user_id = 'carol'")}
+    check("stored safety flag follows the answer",
+          stored[said_no.json()["id"]]["safety_concern"] is False
+          and stored[said_yes["id"]]["safety_concern"] is True
+          and stored[said_yes["id"]]["safety_answer"] == "yes")
+    for rid in (said_no.json()["id"], said_yes["id"]):
+        client.delete(f"/me/responses/{rid}", headers=carol)
 
     too_many = client.post("/journal/extract", json={"entries": ["a"] * 6}, headers=carol)
     empty = client.post("/journal/extract", json={"entries": ["", "  "]}, headers=carol)

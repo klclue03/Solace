@@ -1,7 +1,8 @@
 import re
 
 from scoring import QUESTIONS
-from spacy_rules import PEOPLE, RULES, SAFETY_PATTERNS
+from safety import ASK, CRISIS, SafetyDetector
+from spacy_rules import PEOPLE, RULES
 
 SPACY_MODEL = "en_core_web_sm"
 
@@ -86,11 +87,6 @@ def clause_of(token):
     while not (token.dep_ == "ROOT" or (token.dep_ in CLAUSE_DEPS and token.pos_ in ("VERB", "AUX"))):
         token = token.head
     return token.i
-
-
-def safety_concern(text):
-    normalized = re.sub(r"\s+", " ", text.lower().replace("'", "").replace("’", ""))
-    return any(p.search(normalized) for p in SAFETY_PATTERNS)
 
 
 def contains_phrase(text, phrase):
@@ -301,9 +297,10 @@ def split_sentences(doc):
 
 
 class SpacyExtractor:
-    def __init__(self, items, nlp=None):
+    def __init__(self, items, nlp=None, safety=None):
         self.items = list(items)
         self._nlp = nlp
+        self.safety = safety or SafetyDetector()
 
     @property
     def nlp(self):
@@ -320,7 +317,9 @@ class SpacyExtractor:
 
         sentences = [Sentence(s) for doc in self.nlp.pipe(texts) for s in split_sentences(doc)]
         items = {item: self.best_reading(item, sentences) for item in self.items}
-        return {"items": items, "safety_concern": safety_concern(" ".join(texts))}
+        level = self.safety.assess(texts, [s.span.text for s in sentences])
+        return {"items": items, "safety_concern": level == CRISIS,
+                "safety_question": level == ASK}
 
     def best_reading(self, item, sentences):
         _, lo, hi = QUESTIONS[item]

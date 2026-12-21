@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { extractJournal, getConsents } from "../api";
 import FormFooter from "../components/FormFooter";
+import SafetyQuestion from "../components/SafetyQuestion";
 import ScaleQuestion from "../components/ScaleQuestion";
 import SupportMessage from "../components/SupportMessage";
 
@@ -75,6 +76,8 @@ function ReviewStep({
   extraction,
   answers,
   setAnswer,
+  safetyAnswer,
+  setSafetyAnswer,
   canShare,
   share,
   setShare,
@@ -86,7 +89,9 @@ function ReviewStep({
   const byId = Object.fromEntries(questions.map((q) => [q.id, q]));
   const found = extraction.found.map((id) => byId[id]);
   const unclear = extraction.unclear.map((id) => byId[id]);
-  const complete = questions.every((q) => answers[q.id] !== undefined);
+  const complete =
+    questions.every((q) => answers[q.id] !== undefined) &&
+    (!extraction.safety_question || safetyAnswer !== null);
 
   return (
     <form
@@ -104,6 +109,14 @@ function ReviewStep({
       </header>
 
       <SupportMessage support={extraction.support} />
+
+      {extraction.safety_question && (
+        <SafetyQuestion
+          safetyQuestion={extraction.safety_question}
+          answer={safetyAnswer}
+          onAnswer={setSafetyAnswer}
+        />
+      )}
 
       {found.length > 0 && (
         <section className="journal-section">
@@ -200,6 +213,7 @@ export default function JournalScreen({
   );
   const [extraction, setExtraction] = useState(null);
   const [answers, setAnswers] = useState({});
+  const [safetyAnswer, setSafetyAnswer] = useState(null);
   const [busy, setBusy] = useState(false);
   const [extractError, setExtractError] = useState(null);
   const [canShare, setCanShare] = useState(false);
@@ -231,6 +245,7 @@ export default function JournalScreen({
       );
       setExtraction(result);
       setAnswers(prefilled);
+      setSafetyAnswer(null);
       window.scrollTo(0, 0);
     } catch (err) {
       setExtractError(err.message);
@@ -254,6 +269,8 @@ export default function JournalScreen({
     );
   }
 
+  const safetyConcern = extraction.safety_concern || safetyAnswer === "yes";
+
   return (
     <ReviewStep
       questions={meta.questions}
@@ -262,7 +279,9 @@ export default function JournalScreen({
       setAnswer={(id, value) =>
         setAnswers((current) => ({ ...current, [id]: value }))
       }
-      canShare={canShare}
+      safetyAnswer={safetyAnswer}
+      setSafetyAnswer={setSafetyAnswer}
+      canShare={canShare && !safetyConcern}
       share={share}
       setShare={setShare}
       onSubmit={() =>
@@ -271,8 +290,10 @@ export default function JournalScreen({
           {
             items: extraction.items,
             safety_concern: extraction.safety_concern,
+            safety_question_asked: Boolean(extraction.safety_question),
+            safety_answer: safetyAnswer,
           },
-          canShare && share && !extraction.safety_concern ? entries : null,
+          canShare && share && !safetyConcern ? entries : null,
         )
       }
       onBack={() => setExtraction(null)}

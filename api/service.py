@@ -92,6 +92,13 @@ SUPPORT_MESSAGES = {
     "info": "If things feel hard, free and confidential support is available at " + HELPLINE,
 }
 
+SAFETY_QUESTION = (
+    "Some of what you wrote sounds like things might be really hard right now. "
+    "Are you having thoughts of hurting yourself or ending your life?")
+SAFETY_NOTE = ("We ask so we can show you the right support. Your answer is saved with this "
+               "check-in.")
+SAFETY_ANSWERS = ("yes", "no")
+
 MAX_ATTEMPTS = 2
 HISTORY_FOR_AI = 5
 HISTORY_QUOTES = 3
@@ -193,6 +200,10 @@ class WellbeingService:
         return self.scorer.items
 
     @property
+    def safety_check(self):
+        return "semantic" if self.extractor.safety.semantic_available else "regex_only"
+
+    @property
     def model_version(self):
         return self.scorer.version
 
@@ -225,9 +236,24 @@ class WellbeingService:
             "unclear": [i for i in self.items if not is_found(items[i])],
             "safety_concern": extraction["safety_concern"],
             "support": support("crisis") if extraction["safety_concern"] else None,
+            "safety_question": ({"question": SAFETY_QUESTION, "note": SAFETY_NOTE,
+                                 "support": support("crisis")}
+                                if extraction["safety_question"] else None),
         }
 
-    def journal_details(self, extraction, answers):
+    @staticmethod
+    def journal_safety(extraction):
+        """The safety concern for a submitted journal: explicit wording, or a "yes" to the
+        safety question. Raises ValueError if the question was asked but not answered."""
+        if not extraction:
+            return False
+        asked = extraction.get("safety_question_asked", False)
+        answer = extraction.get("safety_answer")
+        if asked and answer not in SAFETY_ANSWERS:
+            raise ValueError("Answer the question about your safety before seeing results.")
+        return bool(extraction.get("safety_concern")) or answer == "yes"
+
+    def journal_details(self, extraction, answers, safety_concern):
         details = {}
         for item in self.items:
             info = extraction["items"][item]
@@ -239,7 +265,9 @@ class WellbeingService:
                 origin = "corrected"
             details[item] = {"origin": origin, "confidence": info["confidence"],
                              "evidence": info["evidence"]}
-        return {"items": details, "safety_concern": bool(extraction["safety_concern"])}
+        return {"items": details, "safety_concern": safety_concern,
+                "safety_question_asked": bool(extraction.get("safety_question_asked")),
+                "safety_answer": extraction.get("safety_answer")}
 
     def result_support(self, result, source, safety_concern=False):
         high_stress = result["answers"].get("DAILY_STRESS", 0) >= MAX_STRESS
@@ -250,10 +278,11 @@ class WellbeingService:
         return None
 
     def submit(self, user_id, answers, source="survey", extraction=None, save=True):
+        safety_concern = self.journal_safety(extraction)
         result = self.score(answers)
         previous = self.last_result(user_id)
-        safety_concern = bool(extraction and extraction.get("safety_concern"))
-        details = self.journal_details(extraction, result["answers"]) if extraction else None
+        details = (self.journal_details(extraction, result["answers"], safety_concern)
+                   if extraction else None)
 
         response_id = created_at = None
         if save:

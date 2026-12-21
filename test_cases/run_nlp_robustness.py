@@ -160,7 +160,8 @@ def count_interference(ex, cases, failures):
 
 
 def check_safety(ex, positive, negative, failures):
-    flagged = {text: single(ex, text)["safety_concern"] for text in positive + negative}
+    results = {text: single(ex, text) for text in positive + negative}
+    flagged = {text: r["safety_concern"] or r["safety_question"] for text, r in results.items()}
     failures += [f"NOT flagged: \"{t}\"" for t in positive if not flagged[t]]
     failures += [f"wrongly flagged: \"{t}\"" for t in negative if flagged[t]]
     check("crisis wording flagged", sum(flagged[t] for t in positive), len(positive))

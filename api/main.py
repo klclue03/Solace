@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -11,6 +12,8 @@ from pydantic import BaseModel, Field
 API_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [API_DIR, os.path.join(os.path.dirname(API_DIR), "model")]
 from journal import PROMPTS, JournalError  # noqa: E402
+from ollama_server import OllamaServer  # noqa: E402
+from personalize import OllamaBackend  # noqa: E402
 from service import (CONSENT_VERSION, DEFAULT_DB, AuthError, ConsentError,  # noqa: E402
                      TooManyAttempts, UsernameTaken, WellbeingService)
 
@@ -61,6 +64,12 @@ class Support(BaseModel):
     message: str
 
 
+class SafetyQuestion(BaseModel):
+    question: str
+    note: str
+    support: Support
+
+
 class ExtractedItem(BaseModel):
     value: Optional[float]
     confidence: Confidence
@@ -82,11 +91,20 @@ class JournalOut(BaseModel):
                     "value may be shown as a hint, never as a default.")
     safety_concern: bool
     support: Optional[Support]
+    safety_question: Optional[SafetyQuestion] = Field(
+        default=None,
+        description="Set when the journal might describe thoughts of self-harm but doesn't say "
+                    "so explicitly. Ask the question before showing results, show 'support' "
+                    "straight away on a 'yes', and send the answer back as "
+                    "journal.safety_answer.")
 
 
 class JournalExtraction(BaseModel):
     items: dict[str, ExtractedItem]
     safety_concern: bool
+    safety_question_asked: bool = False
+    safety_answer: Optional[Literal["yes", "no"]] = Field(
+        default=None, description="Required when safety_question_asked is true.")
 
 
 class ResponseIn(BaseModel):
@@ -190,12 +208,30 @@ class HistoryOut(BaseModel):
     responses: list[HistoryEntry]
 
 
+def show_logs():
+    logger = logging.getLogger("solace")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+
+
 @asynccontextmanager
 async def lifespan(app):
+    show_logs()
     service = WellbeingService(db_path=os.environ.get("WELLBEING_DB", DEFAULT_DB))
+    backend = service.personalizer.backend
+    ollama = OllamaServer(backend.url, backend.model) if isinstance(backend, OllamaBackend) else None
+    if ollama:
+        ollama.start()
     service.warm_up()
     app.state.service = service
-    yield
+    try:
+        yield
+    finally:
+        if ollama:
+            ollama.stop()
 
 
 app = FastAPI(
@@ -235,7 +271,8 @@ def current_user(token: str = Depends(get_token),
 
 @app.get("/health")
 def health(service: WellbeingService = Depends(get_service)):
-    return {"status": "ok", "model_version": service.model_version}
+    return {"status": "ok", "model_version": service.model_version,
+            "safety_check": service.safety_check}
 
 
 @app.post("/auth/register", response_model=SessionOut, status_code=201)
