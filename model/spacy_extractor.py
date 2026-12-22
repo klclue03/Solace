@@ -29,7 +29,11 @@ SWAP_TYPO_MIN_LENGTH = 4
 EDIT_TYPO_MIN_LENGTH = 7
 CONFIDENT_NUMBER_DISTANCE = 3
 SHORT_QUESTION_TOKENS = 4
-MAX_EVIDENCE_CHARS = 120
+MAX_EVIDENCE_CHARS = 160
+# Where a long quote may stop: the end of a clause, or failing that a whole word.
+CLAUSE_BREAKS = (", ", "; ", ": ", " - ", " – ", " — ")
+DANGLING = {"a", "an", "and", "as", "at", "but", "for", "from", "in", "of", "on", "or",
+            "so", "that", "the", "to", "with"}
 
 MENTIONED = "mentioned"
 RANK = {"high": 3, "medium": 2, "low": 1}
@@ -87,6 +91,36 @@ def clause_of(token):
     while not (token.dep_ == "ROOT" or (token.dep_ in CLAUSE_DEPS and token.pos_ in ("VERB", "AUX"))):
         token = token.head
     return token.i
+
+
+def end_quote(head):
+    """Ends text that stops on a whole word at its last clause break if there's one late
+    enough, drops words that can't end a phrase, and adds an ellipsis."""
+    clause = max(head.rfind(b) for b in CLAUSE_BREAKS)
+    if clause >= len(head) * 0.4:
+        head = head[:clause]
+    words = head.rstrip(" ,;:-–—").split(" ")
+    while len(words) > 1 and words[-1].lower() in DANGLING:
+        words.pop()
+    return " ".join(words).rstrip(" ,;:-–—") + "…"
+
+
+def shorten(text, limit=MAX_EVIDENCE_CHARS):
+    """Cuts a long sentence at a clause break, or a word, so a quote never ends mid-word."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    if text[limit] != " ":  # the limit falls inside a word, so leave that word out
+        head = head.rsplit(" ", 1)[0]
+    return end_quote(head)
+
+
+def tidy_old_quote(quote):
+    """Quotes saved before shorten() were cut at 117 characters plus '...', often mid-word."""
+    if len(quote) != 120 or not quote.endswith("..."):
+        return quote
+    return end_quote(quote[:-3].rsplit(" ", 1)[0])
 
 
 def contains_phrase(text, phrase):
@@ -212,10 +246,7 @@ class Sentence:
                    default=None)
 
     def evidence(self):
-        text = self.span.text.strip()
-        if len(text) <= MAX_EVIDENCE_CHARS:
-            return text
-        return text[:MAX_EVIDENCE_CHARS - 3] + "..."
+        return shorten(self.span.text)
 
 
 def per_period(value, sentence, index, rule):

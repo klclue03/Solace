@@ -198,9 +198,20 @@ class ResultOut(BaseModel):
         description="True when the client should ask for AI-personalised suggestions.")
 
 
+class Highlight(BaseModel):
+    item: str
+    dimension: str
+    kind: Literal["strength", "work_on"]
+    text: str
+
+
 class HistoryEntry(Previous):
     journal_quotes: list[str] = Field(
         description="Up to 3 short quotes saved from a journal check-in (empty for surveys).")
+    highlights: list[Highlight] = Field(
+        default_factory=list,
+        description="Survey answers that stood out, compared with the training data "
+                    "(empty for journals).")
 
 
 class HistoryOut(BaseModel):

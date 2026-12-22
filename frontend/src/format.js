@@ -26,3 +26,13 @@ export function changesBetween(before, after) {
 }
 
 export const questionAnchor = (id) => `question-${id}`;
+
+const MOODS = [
+  [75, "Thriving"],
+  [55, "Doing well"],
+  [40, "Holding steady"],
+  [25, "Finding your footing"],
+  [0, "Going through a lot"],
+];
+
+export const moodFor = (score) => MOODS.find(([min]) => score >= min)[1];

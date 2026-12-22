@@ -1,34 +1,10 @@
 import { useEffect, useState } from "react";
 import { getSuggestions } from "../api";
+import CheckInList from "../components/CheckInList";
 import { Insight, ScoreBars, ScoreHero } from "../components/Scores";
 import Suggestions from "../components/Suggestions";
 import TrendChart from "../components/TrendChart";
-import { capitalize, changesBetween, formatDate } from "../format";
-
-function CheckInList({ responses, onDelete, deletingId }) {
-  return (
-    <ul className="checkin-list">
-      {[...responses].reverse().map((r) => (
-        <li key={r.id}>
-          <div className="checkin-main">
-            <span className="checkin-date">{formatDate(r.created_at)}</span>
-            <span className="checkin-type">{capitalize(r.source)}</span>
-          </div>
-          <span className="checkin-score">{Math.round(r.overall)}</span>
-          <button
-            type="button"
-            className="link danger"
-            disabled={deletingId !== null}
-            onClick={() => onDelete(r)}
-            aria-label={`Delete check-in from ${formatDate(r.created_at)}`}
-          >
-            {deletingId === r.id ? "Deleting…" : "Delete"}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { changesBetween, formatDate } from "../format";
 
 function useSuggestions(responseId) {
   const [state, setState] = useState({ id: null, items: null, source: null });
@@ -61,6 +37,8 @@ export default function HistoryScreen({
   const latest = responses[responses.length - 1];
   const changes = changesBetween(responses[responses.length - 2], latest);
   const suggestions = useSuggestions(latest.id);
+  // Counted, so picking the same check-in twice still jumps and highlights.
+  const [focus, setFocus] = useState(null);
 
   return (
     <section className="screen">
@@ -97,7 +75,12 @@ export default function HistoryScreen({
       {responses.length > 1 && (
         <div className="card">
           <h2>Over time</h2>
-          <TrendChart responses={responses} />
+          <TrendChart
+            responses={responses}
+            onOpenCheckIn={(id) =>
+              setFocus((f) => ({ id, count: (f?.count ?? 0) + 1 }))
+            }
+          />
         </div>
       )}
 
@@ -112,6 +95,7 @@ export default function HistoryScreen({
           responses={responses}
           onDelete={onDelete}
           deletingId={deletingId}
+          focus={focus}
         />
         {error && <p className="status error">{error}</p>}
       </div>

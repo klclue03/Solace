@@ -12,9 +12,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "model"))
 from auth import (DUMMY_HASH, SESSION_DAYS, LoginThrottle, hash_password,  # noqa: E402
                   new_token, token_digest, verify_password)
+from highlights import answer_highlights  # noqa: E402
 from journal import PROMPTS, JournalError, make_extractor  # noqa: E402
 from personalize import Personalizer, PersonalizeError  # noqa: E402
 from scoring import DEFAULT_PREFIX, QUESTIONS, Scorer  # noqa: E402
+from spacy_extractor import tidy_old_quote  # noqa: E402
 from suggestions import load_library, suggest  # noqa: E402
 
 DEFAULT_DB = os.path.join(ROOT, "data", "responses.db")
@@ -150,7 +152,7 @@ def is_found(info):
 def journal_quotes(journal, limit=None):
     quotes = []
     for info in (journal or {}).get("items", {}).values():
-        quote = (info.get("evidence") or "").strip()
+        quote = tidy_old_quote((info.get("evidence") or "").strip())
         if info.get("origin") != "follow_up" and quote and quote not in quotes:
             quotes.append(quote)
     return quotes[:limit]
@@ -343,13 +345,16 @@ class WellbeingService:
         with self._db() as con:
             rows = con.execute(
                 "SELECT id, created_at, source, model_version, overall, subscores, rest, "
-                "extraction FROM responses WHERE user_id = ? ORDER BY created_at, id",
+                "answers, extraction FROM responses WHERE user_id = ? ORDER BY created_at, id",
                 (user_id,)).fetchall()
         return [{"id": rid, "created_at": at, "source": source, "model_version": version,
                  "overall": overall, "subscores": json.loads(subscores), "rest": rest,
                  "journal_quotes": journal_quotes(json.loads(extraction) if extraction else None,
-                                                  HISTORY_QUOTES)}
-                for rid, at, source, version, overall, subscores, rest, extraction in rows]
+                                                  HISTORY_QUOTES),
+                 "highlights": (answer_highlights(self.scorer, json.loads(answers))
+                                if source == "survey" else [])}
+                for rid, at, source, version, overall, subscores, rest, answers, extraction
+                in rows]
 
     def last_result(self, user_id):
         entries = self.history(user_id)

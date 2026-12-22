@@ -345,6 +345,11 @@
   font-size: 13px;
 }
 
+.trend-info-open {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
 .trend-info-list {
   max-height: 168px;
   margin: 0 -8px;

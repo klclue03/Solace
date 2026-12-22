@@ -399,7 +399,7 @@ button.link.back {
   padding: 0;
 }
 
-.checkin-list li {
+.checkin-list > li {
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;

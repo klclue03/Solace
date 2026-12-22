@@ -52,6 +52,7 @@ class Scorer:
         self._torch = torch
 
         self.features = p["features"]
+        self.dim_of = {f: d for d, fs in encoder.GROUPS.items() for f in fs}
         self.dims = p["dims"]
         self.neg = np.array([f in p["negative"] for f in self.features])
         self.mean = np.array(p["scaler_mean"])

@@ -1,16 +1,6 @@
 import { useId } from "react";
-import { capitalize } from "../format";
+import { capitalize, moodFor } from "../format";
 import "./Scores.css";
-
-const MOODS = [
-  [75, "Thriving"],
-  [55, "Doing well"],
-  [40, "Holding steady"],
-  [25, "Finding your footing"],
-  [0, "Going through a lot"],
-];
-
-const moodFor = (score) => MOODS.find(([min]) => score >= min)[1];
 
 function Arrow({ up }) {
   return (

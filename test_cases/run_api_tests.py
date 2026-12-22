@@ -176,6 +176,17 @@ def check_survey(client, answers, version):
           [h["id"] for h in history] == [first["id"], second["id"]])
     check("survey check-ins have no journal quotes",
           all(h["journal_quotes"] == [] for h in history))
+    kinds = [h["kind"] for h in history[0]["highlights"]]
+    check("survey highlights list strengths before things to work on",
+          kinds == sorted(kinds, key=["strength", "work_on"].index)
+          and kinds.count("strength") <= 2 and kinds.count("work_on") <= 1, kinds)
+    check("each highlight names a known answer, its area and a sentence",
+          all(h["item"] in answers and h["dimension"] and h["text"]
+              for h in history[0]["highlights"]))
+    stressed = [h for h in history[0]["highlights"] if h["item"] == "DAILY_STRESS"]
+    calmer = [h for h in history[1]["highlights"] if h["item"] == "DAILY_STRESS"]
+    check("lower stress is never flagged as something to work on",
+          all(h["kind"] == "strength" for h in calmer), calmer + stressed)
     check("user_id in the body is ignored: saved for the signed-in user",
           client.post("/responses", json={"user_id": "mallory", "answers": answers, "save": False},
                       headers=alice).json()["user_id"] == "alice")
@@ -240,6 +251,7 @@ def check_journal(client, questions):
           and details["DAILY_STEPS"]["origin"] == "follow_up")
     entry = client.get("/me/responses", headers=carol).json()["responses"][-1]
     quotes = entry["journal_quotes"]
+    check("journal check-ins have no survey highlights", entry["highlights"] == [])
     check("history includes up to 3 distinct journal quotes",
           1 <= len(quotes) <= 3 and len(set(quotes)) == len(quotes)
           and all(any(q in e for e in JOURNAL_ENTRIES) for q in quotes), quotes)

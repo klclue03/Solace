@@ -179,7 +179,7 @@ function Extremes({ entry }) {
   );
 }
 
-function EntryInfo({ entry, previous }) {
+function EntryInfo({ entry, previous, onOpenCheckIn }) {
   const change = previous ? Math.round(entry.overall - previous.overall) : null;
   return (
     <>
@@ -207,6 +207,15 @@ function EntryInfo({ entry, previous }) {
             <li key={quote}>“{quote}”</li>
           ))}
         </ul>
+      )}
+      {onOpenCheckIn && (
+        <button
+          type="button"
+          className="link trend-info-open"
+          onClick={() => onOpenCheckIn(entry.id)}
+        >
+          View in check-ins ↓
+        </button>
       )}
     </>
   );
@@ -323,7 +332,7 @@ function Marker({ group, x, y, active, onShow, onSelect }) {
   const single = group.points.length === 1;
   const size = single ? 6 : 9 + Math.min(group.points.length, 9) * 0.6;
   const label = single
-    ? `${capitalize(group.points[0].entry.source)} check-in, ${formatDate(group.points[0].entry.created_at)}, score ${Math.round(group.score)}`
+    ? `${capitalize(group.points[0].entry.source)} check-in, ${formatDate(group.points[0].entry.created_at)}, score ${Math.round(group.score)}. Show in check-ins`
     : `${group.points.length} check-ins, average score ${Math.round(group.score)}. Zoom in`;
   const className = [
     "trend-marker",
@@ -373,7 +382,7 @@ function Marker({ group, x, y, active, onShow, onSelect }) {
   );
 }
 
-export default function TrendChart({ responses }) {
+export default function TrendChart({ responses, onOpenCheckIn }) {
   const [ref, width] = useWidth();
   const svgRef = useRef(null);
   const drag = useRef(null);
@@ -465,6 +474,10 @@ export default function TrendChart({ responses }) {
   }
 
   function select(group) {
+    if (group.points.length === 1 && onOpenCheckIn) {
+      onOpenCheckIn(group.points[0].entry.id);
+      return;
+    }
     if (group.points.length === 1 || !canZoom(group)) {
       pin(group);
       return;
@@ -687,7 +700,11 @@ export default function TrendChart({ responses }) {
                 >
                   ← All {active.points.length} check-ins
                 </button>
-                <EntryInfo entry={opened.entry} previous={opened.previous} />
+                <EntryInfo
+                  entry={opened.entry}
+                  previous={opened.previous}
+                  onOpenCheckIn={onOpenCheckIn}
+                />
               </>
             ) : (
               <GroupInfo
