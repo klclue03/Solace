@@ -1,0 +1,135 @@
+/* Every colour is mixed from --genre, so one hex value themes the whole boombox. */
+.boombox {
+  --bb-body: color-mix(in srgb, var(--genre, #8b6cf0) 38%, #f4f2fb);
+  --bb-trim: color-mix(in srgb, var(--genre, #8b6cf0) 78%, #4a4560);
+  --bb-dark: color-mix(in srgb, var(--genre, #8b6cf0) 28%, #1c1a26);
+  --bb-light: color-mix(in srgb, var(--genre, #8b6cf0) 12%, #f4f2fb);
+  /* Parts that stand out against the page rather than the body. */
+  --bb-frame: color-mix(
+    in srgb,
+    var(--genre, #8b6cf0) 30%,
+    var(--bb-ink, #1c1a26)
+  );
+
+  display: block;
+  overflow: visible;
+}
+
+.boombox * {
+  transition:
+    fill 0.4s ease,
+    stroke 0.4s ease;
+}
+
+.bb-body {
+  fill: var(--bb-body);
+}
+
+.bb-trim {
+  fill: var(--bb-trim);
+}
+
+.bb-dark {
+  fill: var(--bb-dark);
+}
+
+.bb-keys,
+.bb-handle {
+  fill: var(--bb-frame);
+}
+
+.bb-light {
+  fill: var(--bb-light);
+}
+
+.bb-cap {
+  fill: var(--bb-dark);
+  stroke: var(--bb-light);
+  stroke-width: 6;
+}
+
+.boombox-antenna {
+  stroke: var(--bb-frame);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.bb-grille {
+  stroke: var(--bb-dark);
+  stroke-width: 16;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.bb-divider,
+.bb-base {
+  stroke: var(--bb-trim);
+  stroke-width: 6;
+}
+
+.bb-buttons {
+  stroke: var(--bb-dark);
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.bb-window {
+  fill: var(--bb-body);
+  stroke: var(--bb-dark);
+  stroke-width: 4;
+}
+
+.bb-outline {
+  stroke: var(--bb-trim);
+  stroke-width: 5;
+}
+
+.bb-tape {
+  fill: var(--bb-dark);
+}
+
+.bb-spokes {
+  stroke: var(--bb-dark);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.bb-tape-line {
+  stroke: var(--bb-dark);
+  stroke-width: 3;
+}
+
+/* Motion: speakers thump, reels turn, all only while playing. */
+
+.boombox-speaker,
+.boombox-reel {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.boombox.playing .boombox-speaker {
+  animation: bb-thump 0.47s ease-in-out infinite alternate;
+}
+
+.boombox.playing .boombox-reel {
+  animation: bb-spin 2.4s linear infinite;
+}
+
+@keyframes bb-thump {
+  to {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes bb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boombox.playing .boombox-speaker,
+  .boombox.playing .boombox-reel {
+    animation: none;
+  }
+}

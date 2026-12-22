@@ -130,3 +130,8 @@ export const setConsent = (scope, granted) =>
     method: "PUT",
     body: JSON.stringify({ granted }),
   });
+
+export const getStations = () => request("/radio/stations");
+
+// Track URLs from the API are paths under it; audio elements fetch them directly.
+export const trackUrl = (path) => `/api${path}`;

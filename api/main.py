@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal, Optional
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -14,6 +15,7 @@ sys.path[:0] = [API_DIR, os.path.join(os.path.dirname(API_DIR), "model")]
 from journal import PROMPTS, JournalError  # noqa: E402
 from ollama_server import OllamaServer  # noqa: E402
 from personalize import OllamaBackend  # noqa: E402
+from radio import Radio  # noqa: E402
 from service import (CONSENT_VERSION, DEFAULT_DB, AuthError, ConsentError,  # noqa: E402
                      TooManyAttempts, UsernameTaken, WellbeingService)
 
@@ -214,6 +216,33 @@ class HistoryEntry(Previous):
                     "(empty for journals).")
 
 
+class Track(BaseModel):
+    id: str
+    title: str
+    url: str = Field(description="Path to stream the track from, under this API.")
+    credit: Optional[str] = Field(
+        description="Attribution the licence asks for, shown while the track plays.")
+
+
+class Station(BaseModel):
+    id: str
+    name: str
+    description: str
+    color: Optional[str] = Field(
+        default=None,
+        description="The station's colour in the player, as #rrggbb.")
+    artist: str
+    album: Optional[str]
+    licence: str
+    licence_url: str
+    source_url: str
+    tracks: list[Track]
+
+
+class StationsOut(BaseModel):
+    stations: list[Station]
+
+
 class HistoryOut(BaseModel):
     user_id: str
     responses: list[HistoryEntry]
@@ -313,6 +342,27 @@ def logout(token: str = Depends(get_token), service: WellbeingService = Depends(
 @app.get("/auth/me", response_model=Me)
 def me(username: str = Depends(current_user)):
     return {"username": username}
+
+
+def get_radio(request: Request) -> Radio:
+    if not hasattr(request.app.state, "radio"):
+        request.app.state.radio = Radio()
+    return request.app.state.radio
+
+
+@app.get("/radio/stations", response_model=StationsOut)
+def radio_stations(radio: Radio = Depends(get_radio)):
+    """Music stations with tracks on this server. Public: the music is public domain or
+    Creative Commons, and audio elements can't send a sign-in token."""
+    return {"stations": radio.stations()}
+
+
+@app.get("/radio/{station_id}/{track:path}")
+def radio_track(station_id: str, track: str, radio: Radio = Depends(get_radio)):
+    path = radio.track_path(station_id, track)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No such track.")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/questions", response_model=QuestionsOut)

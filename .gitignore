@@ -6,6 +6,8 @@
 !requirements.txt
 
 !api/interventions.json
+!music/stations.json
+!music/download.sh
 !data/*.csv
 data/*.db
 data/*.db-*

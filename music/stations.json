@@ -1,0 +1,77 @@
+{
+  "stations": [
+    {
+      "id": "lofi",
+      "name": "Lo-fi",
+      "description": "Mellow beats for writing and winding down.",
+      "folder": "lofi",
+      "artist": "HoliznaCC0",
+      "album": "Public Domain Lo-fi",
+      "licence": "CC0 1.0 (public domain)",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://holiznacc0.bandcamp.com/album/public-domain-lo-fi",
+      "color": "#8b6cf0"
+    },
+    {
+      "id": "night",
+      "name": "Night sky",
+      "description": "Slow, starry lo-fi for late evenings.",
+      "folder": "night",
+      "artist": "HoliznaCC0",
+      "album": "Night Sky Lofi",
+      "licence": "CC0 1.0 (public domain)",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://holiznacc0.bandcamp.com/album/night-sky-lofi",
+      "color": "#3f63c9"
+    },
+    {
+      "id": "jazz",
+      "name": "Jazz guitar",
+      "description": "Easy lo-fi jazz guitar.",
+      "folder": "jazz",
+      "artist": "HoliznaCC0",
+      "album": "Lofi Jazz Guitar",
+      "licence": "CC0 1.0 (public domain)",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://holiznacc0.bandcamp.com/album/lofi-jazz-guitar",
+      "color": "#d9822b"
+    },
+    {
+      "id": "piano",
+      "name": "Classical piano",
+      "description": "Bach's Goldberg Variations on solo piano.",
+      "folder": "piano",
+      "artist": "Kimiko Ishizaka",
+      "album": "J.S. Bach: Open Goldberg Variations",
+      "licence": "Public domain",
+      "licence_url": "https://opengoldbergvariations.org/",
+      "source_url": "https://kimikoishizaka.bandcamp.com/album/j-s-bach-open-goldberg-variations-bwv-988-piano",
+      "color": "#c2506f"
+    },
+    {
+      "id": "ambient",
+      "name": "Ambient",
+      "description": "Calm, atmospheric soundscapes.",
+      "folder": "ambient",
+      "artist": "John Oestmann",
+      "album": null,
+      "licence": "CC0 1.0 (public domain)",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://johnoestmannmusic.bandcamp.com/",
+      "color": "#1f9a96"
+    },
+    {
+      "id": "calm",
+      "name": "Calm instrumentals",
+      "description": "Gentle pieces by Kevin MacLeod.",
+      "folder": "calm",
+      "artist": "Kevin MacLeod",
+      "album": null,
+      "licence": "Creative Commons: By Attribution 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://incompetech.com/music/royalty-free/music.html",
+      "credit": "{title} Kevin MacLeod (incompetech.com)\nLicensed under Creative Commons: By Attribution 4.0\nhttps://creativecommons.org/licenses/by/4.0/",
+      "color": "#5f9a45"
+    }
+  ]
+}

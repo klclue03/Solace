@@ -1,5 +1,6 @@
 :root {
   --page: #f8f6fe;
+  --bb-ink: #1c1a26; /* boombox handle and antenna, against the page */
   --surface: #ffffff;
   --surface-raised: #ffffff;
   --glass: rgba(255, 255, 255, 0.78);
@@ -49,6 +50,7 @@
 
 :root[data-theme="dark"] {
   --page: #13111c;
+  --bb-ink: #e4e0f4;
   --surface: #272140;
   --surface-raised: #312a52;
   --glass: rgba(39, 33, 64, 0.84);
@@ -83,6 +85,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --page: #13111c;
+    --bb-ink: #e4e0f4;
     --surface: #272140;
     --surface-raised: #312a52;
     --glass: rgba(39, 33, 64, 0.84);

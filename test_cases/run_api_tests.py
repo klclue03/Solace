@@ -685,6 +685,76 @@ def check_ollama_status(client, service):
           "AI" not in client.get("/questions").json()["privacy_notice"])
 
 
+def check_radio(client):
+    from radio import Radio
+    music = tempfile.mkdtemp()
+    stations = [
+        {"id": "lofi", "name": "Lo-fi", "folder": "lofi", "artist": "A", "licence": "CC0",
+         "licence_url": "https://example.org/cc0", "source_url": "https://example.org/a"},
+        {"id": "calm", "name": "Calm", "folder": "calm", "artist": "B", "licence": "CC BY",
+         "licence_url": "https://example.org/by", "source_url": "https://example.org/b",
+         "credit": "{title} by B\nLicensed CC BY"},
+        {"id": "empty", "name": "Empty", "folder": "empty", "artist": "C", "licence": "CC0",
+         "licence_url": "https://example.org/cc0", "source_url": "https://example.org/c"},
+        {"id": "escape", "name": "Escape", "folder": "..", "artist": "D", "licence": "CC0",
+         "licence_url": "https://example.org/cc0", "source_url": "https://example.org/d"},
+    ]
+    with open(os.path.join(music, "stations.json"), "w") as f:
+        json.dump({"stations": stations}, f)
+    for folder, name, size in [("lofi", "HoliznaCC0 - Night Sky Lofi - 03 Perseus.mp3", 5000),
+                               ("lofi/Album Two", "01. Dawn Light.ogg", 10),
+                               ("lofi", "cover.jpg", 10),
+                               ("calm", "Meditation Impromptu 02.mp3", 10),
+                               ("empty", ".hidden.mp3", 10)]:
+        os.makedirs(os.path.join(music, folder), exist_ok=True)
+        with open(os.path.join(music, folder, name), "wb") as f:
+            f.write(os.urandom(size))
+    with open(os.path.join(music, "secret.txt"), "w") as f:
+        f.write("not music")
+    previous = getattr(client.app.state, "radio", None)
+    client.app.state.radio = Radio(music)
+    try:
+        listed = client.get("/radio/stations").json()["stations"]
+        by_id = {st["id"]: st for st in listed}
+        check("stations without tracks are left out, in stations.json order",
+              list(by_id) == ["lofi", "calm"], list(by_id))
+        titles = sorted(t["title"] for t in by_id["lofi"]["tracks"])
+        check("titles come from file names, sub-folders included, non-audio skipped",
+              titles == ["Dawn Light", "Perseus"], titles)
+        calm = by_id["calm"]["tracks"][0]
+        check("per-track credit fills in the title",
+              calm["credit"] == "Meditation Impromptu 02 by B\nLicensed CC BY", calm["credit"])
+        check("CC0 tracks need no per-track credit",
+              all(t["credit"] is None for t in by_id["lofi"]["tracks"]))
+        perseus = next(t for t in by_id["lofi"]["tracks"] if t["title"] == "Perseus")
+        whole = client.get(perseus["url"])
+        check("a track streams without signing in",
+              whole.status_code == 200 and len(whole.content) == 5000
+              and whole.headers["content-type"] == "audio/mpeg")
+        part = client.get(perseus["url"], headers={"Range": "bytes=100-199"})
+        check("range requests work, so the player can seek",
+              part.status_code == 206 and len(part.content) == 100)
+        blocked = ["/radio/lofi/../secret.txt", "/radio/lofi/%2E%2E/secret.txt",
+                   "/radio/lofi/..%2Fstations.json", "/radio/lofi/cover.jpg",
+                   "/radio/escape/secret.txt", "/radio/nope/x.mp3"]
+        check("only scanned audio files can be fetched",
+              all(client.get(url).status_code == 404 for url in blocked),
+              [(url, client.get(url).status_code) for url in blocked])
+        added = os.path.join(music, "calm", "New Piece.mp3")
+        with open(added, "wb") as f:
+            f.write(b"x")
+        check("files added after the list was loaded can still be played",
+              client.get("/radio/calm/New%20Piece.mp3").status_code == 200)
+        client.app.state.radio = Radio(os.path.join(music, "missing"))
+        check("no music folder means no stations",
+              client.get("/radio/stations").json() == {"stations": []})
+    finally:
+        if previous is None:
+            del client.app.state.radio
+        else:
+            client.app.state.radio = previous
+
+
 def library_title(library, item_id):
     return next(e["title"] for e in library["interventions"] if e["id"] == item_id)
 
@@ -702,6 +772,7 @@ def main():
         check_consents(client)
         check_personalization(client, answers)
         check_ollama_status(client, client.app.state.service)
+        check_radio(client)
     print(f"\n{sum(results)}/{len(results)} API checks passed")
 
 

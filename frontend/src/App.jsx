@@ -11,6 +11,7 @@ import {
   submitResponse,
 } from "./api";
 import Header from "./components/Header";
+import Radio from "./components/Radio";
 import Scenery from "./components/scenery/Scenery";
 import { formatDate } from "./format";
 import useQuestions from "./useQuestions";
@@ -250,6 +251,7 @@ export default function App() {
         {screens[view]}
         {view === "result" && error && <p className="status error">{error}</p>}
       </main>
+      {username && <Radio />}
     </div>
   );
 }
