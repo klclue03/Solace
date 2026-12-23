@@ -8,21 +8,34 @@ SPACY_MODEL = "en_core_web_sm"
 
 WORD_NUMBERS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+    "seventy": 70, "eighty": 80, "ninety": 90,
     "couple": 2, "few": 3, "several": 4, "dozen": 12, "half": 0.5,
     "once": 1, "twice": 2, "thrice": 3,
 }
+# "six thousand", "4 thousand", "a hundred": the multiplier carries the number as a child.
+MULTIPLIERS = {"hundred": 100, "thousand": 1000, "million": 1_000_000}
+# Units read in hours: minutes are converted so "twenty minutes" isn't twenty hours.
+UNIT_FACTORS = {"minute": 1 / 60, "min": 1 / 60, "mins": 1 / 60}
 ARTICLES = {"a", "an"}
-NEGATIONS = {"never", "no", "nothing", "none", "nowhere", "not", "n't"}
+# People words that name a group of unknown size, so they can't add one to a count.
+GROUPS = {"family", "people"}
+NEGATIONS = {"never", "no", "nothing", "none", "nowhere", "not", "n't", "nobody", "noone"}
 NUMBER_DEPS = {"nummod", "quantmod", "det", "amod", "advmod", "compound"}
 CLAUSE_DEPS = {"ROOT", "conj", "ccomp", "advcl", "parataxis"}
 PERCENT_WORDS = ("%", "percent", "per cent")
 
 RATE_WORDS = {"a", "an", "per", "each", "every"}
 PERIOD_WORDS = RATE_WORDS | {"this", "last", "the"}
-PERIOD_DAYS = {"day": 1, "night": 1, "week": 7, "month": 365 / 12, "year": 365}
-PERIOD_ADVERBS = {"daily": "day", "nightly": "day", "weekly": "week", "monthly": "month",
-                  "yearly": "year", "annually": "year"}
+PERIOD_DAYS = {"day": 1, "night": 1, "week": 7, "fortnight": 14, "month": 365 / 12,
+               "quarter": 365 / 4, "year": 365}
+PERIOD_ADVERBS = {"daily": "day", "nightly": "day", "weekly": "week", "fortnightly": "fortnight",
+                  "monthly": "month", "quarterly": "quarter", "yearly": "year",
+                  "annually": "year"}
+# Ratings: "a 4 out of 5", "4/5", "a 2 on a scale of 5", or a bare "a 3".
+RATING_SLASH = re.compile(r"(\d+(?:\.\d+)?)/(\d+)")
 PERIOD_WINDOW = (-2, 5)
 
 SWAP_TYPO_MIN_LENGTH = 4
@@ -41,6 +54,11 @@ RANK = {"high": 3, "medium": 2, "low": 1}
 
 def parse_number(token):
     text = token.lower_.replace(",", "")
+    if text in MULTIPLIERS:
+        base = next((v for v in (parse_number(c) for c in token.children
+                                 if c.dep_ in NUMBER_DEPS and c.lower_ not in ARTICLES)
+                     if v is not None), 1)
+        return base * MULTIPLIERS[text]
     if text in WORD_NUMBERS:
         return WORD_NUMBERS[text]
     match = re.fullmatch(r"(\d+(?:\.\d+)?)(k)?", text)
@@ -58,6 +76,14 @@ def number_with_conjuncts(token):
                     if v is not None]
     value = (value + sum(alternatives)) / (1 + len(alternatives))
     return value + 0.5 if extra_half else value
+
+
+def implied_by_article(unit):
+    """'an award', 'a single person': the only amount is the article, so it means one."""
+    children = list(unit.children)
+    return (any(c.lower_ in ARTICLES for c in children)
+            and not any(c.dep_ in NUMBER_DEPS and c.lower_ not in ARTICLES
+                        and parse_number(c) is not None for c in children))
 
 
 def quantity_of(unit):
@@ -184,15 +210,38 @@ class Sentence:
         other_clause, distance, value, index = min(ranked)
         return value, index, not other_clause, distance
 
-    def unit_quantity(self, units, anchor):
+    def unit_amount(self, i, units, sum_conjuncts):
+        t = self.span[i]
+        value = quantity_of(t)
+        if value is not None and implied_by_article(t) and self.negated_before(i):
+            return 0.0  # "I've never won an award", "I don't speak to a single person"
+        joined = [c for c in t.conjuncts if c.i > t.i and c.lemma_.lower() in PEOPLE
+                  and c.lemma_.lower() not in GROUPS]
+        if sum_conjuncts and joined and (value is not None or any(quantity_of(c) for c in joined)):
+            # "my two best friends and my sister", "my mum and two neighbours": each joined
+            # person adds to the count.
+            value = (value or 1) + sum(quantity_of(c) or 1 for c in joined)
+        if value is not None:
+            unit = next(u for u in units if self.matches(i, u))
+            value *= UNIT_FACTORS.get(unit, UNIT_FACTORS.get(t.lower_, 1))
+        return value
+
+    def unit_quantity(self, units, anchor, sum_conjuncts=False, sum_units=False):
         candidates = []
         for i, t in enumerate(self.span):
             if any(self.matches(i, u) for u in units):
-                candidates.append((quantity_of(t), i))
+                if sum_conjuncts and t.dep_ == "conj" and t.head.lemma_.lower() in PEOPLE:
+                    continue  # counted with the person it's joined to
+                candidates.append((self.unit_amount(i, units, sum_conjuncts), i))
             elif parse_number(t) is not None and any(
                     c.dep_ == "quantmod" and c.lemma_.lower() in units for c in t.children):
                 candidates.append((parse_number(t), i))
-        return self.closest(candidates, anchor)
+        found = self.closest(candidates, anchor)
+        amounts = [v for v, _ in candidates if v is not None]
+        if found and sum_units and len(amounts) > 1:
+            # "a piece of fruit with breakfast and two portions of veg at dinner"
+            return (sum(amounts),) + found[1:]
+        return found
 
     def rate_quantity(self, anchor):
         tokens = list(self.span)
@@ -213,6 +262,47 @@ class Sentence:
                     numbers = [parse_number(self.span[i - 1])]
                 candidates += [(n, i) for n in numbers if n is not None]
         return self.closest(candidates, anchor)
+
+    def rating(self, anchor, top):
+        """A score on a scale, rescaled to 0..top: '4 out of 5', '4/5', 'a 2 on a scale of 5',
+        or a bare 'a 3' (taken as already on the item's scale)."""
+        tokens = list(self.span)
+        scale = re.search(r"scale of (\d+)", self.lower)
+        candidates = []
+        for i, t in enumerate(tokens):
+            slash = RATING_SLASH.fullmatch(t.text)
+            if slash:
+                candidates.append((float(slash.group(1)) / float(slash.group(2)) * top, i))
+                continue
+            value = parse_number(t) if t.like_num else None
+            if value is None:
+                continue
+            rest = [x.lower_ for x in tokens[i + 1:i + 4]]
+            if rest[:2] == ["out", "of"] and len(rest) == 3:
+                out_of = parse_number(tokens[i + 3])
+                if out_of:
+                    candidates.append((value / out_of * top, i))
+                    continue
+            after = tokens[i + 1] if i + 1 < len(tokens) else None
+            if after is not None and after.text in ("-", "–"):
+                continue  # "a 3-day weekend"
+            if i > 0 and tokens[i - 1].lower_ in ARTICLES and (
+                    after is None or after.is_punct or after.pos_ not in ("NOUN", "PROPN")):
+                out_of = float(scale.group(1)) if scale else top
+                if value <= out_of:
+                    candidates.append((value / out_of * top, i))
+        return self.closest(candidates, anchor)
+
+    def implied_rate(self, anchor):
+        """'donate quarterly', 'travel every month': once per period, with no count given."""
+        for i, t in enumerate(self.span):
+            if not self.same_clause(i, anchor):
+                continue
+            if t.lower_ in PERIOD_ADVERBS:
+                return PERIOD_ADVERBS[t.lower_]
+            if self.lemmas[i] in PERIOD_DAYS and i > 0 and self.span[i - 1].lower_ in ("every", "each"):
+                return self.lemmas[i]
+        return None
 
     def nearest_number(self, anchor):
         candidates = [(parse_number(t), i) for i, t in enumerate(self.span)
@@ -235,6 +325,16 @@ class Sentence:
             if contains_phrase(self.lower, phrase):
                 return value, confidence
         return None
+
+    def negated_before(self, index):
+        """A negation earlier in the same phrase: no comma or other break in between, so
+        'I don't have hobbies, maybe an hour a day' isn't read as zero hours."""
+        for t in reversed(self.span[:index]):
+            if t.is_punct:
+                return False
+            if t.lower_ in NEGATIONS or t.dep_ == "neg":
+                return True
+        return False
 
     def negated(self, anchor):
         return any((t.lower_ in NEGATIONS or t.dep_ == "neg") and self.same_clause(i, anchor)
@@ -260,9 +360,13 @@ def per_period(value, sentence, index, rule):
 
 
 def counted_value(sentence, rule, anchor):
-    found = sentence.unit_quantity(set(rule["units"]), anchor)
-    if found is None and rule.get("per"):
-        found = sentence.rate_quantity(anchor)
+    found = sentence.unit_quantity(set(rule["units"]), anchor,
+                                   rule.get("sum_conjuncts", False), rule.get("sum_units", False))
+    rate = sentence.rate_quantity(anchor) if rule.get("per") else None
+    # A unit amount wins, unless only the bare rate is in the keyword's own clause:
+    # "meditate once a week but argue three times a week".
+    if found is None or (rate is not None and rate[2] and not found[2]):
+        found = rate
     if found is None:
         return None
     value, index, same_clause, _ = found
@@ -290,12 +394,24 @@ def read_item(sentence, rule):
             value, _, same_clause, _ = found
             return value / 10, "high" if same_clause else "medium"
 
+    if rule.get("rating"):
+        found = sentence.rating(anchor, rule["rating"])
+        if found is not None:
+            value, _, same_clause, _ = found
+            return value, "high" if same_clause else "medium"
+
     level = sentence.level(rule["levels"])
     if level and level[1] != "low":
         return level
 
     if sentence.negated(anchor):
         return 0.0, "medium"
+
+    if rule.get("implied_once"):
+        period = sentence.implied_rate(anchor)
+        if period is not None:
+            value = PERIOD_DAYS[rule["per"]] / PERIOD_DAYS[period]
+            return (rule["scale"](value) if "scale" in rule else value), "medium"
 
     if rule.get("count_people"):
         people = sentence.people_listed()

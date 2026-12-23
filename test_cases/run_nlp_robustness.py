@@ -61,6 +61,17 @@ LEVEL_PHRASES = [
     ("TODO_COMPLETED", "I complete 90% of my tasks.", 9),
     ("WEEKLY_MEDITATION", "I meditate every day.", 7),
     ("DONATION", "I volunteer every week.", 5),
+    ("DAILY_STEPS", "I walk about 4 thousand steps.", 4),
+    ("DAILY_STRESS", "My stress is about a 4 out of 5 most days.", 4),
+    ("CORE_CIRCLE", "My two best friends and my sister are my closest people.", 3),
+    ("FRUITS_VEGGIES", "I have a piece of fruit with breakfast and two portions of vegetables at dinner.", 3),
+    ("DAILY_STEPS", "I do roughly six thousand steps a day.", 6),
+    ("DAILY_STRESS", "Deadlines put stress at about a 3.", 3),
+    ("DAILY_STRESS", "Stress varies, call it a 2 on a scale of 5.", 2),
+    ("DAILY_STRESS", "Exams are stressing me out, maybe 4/5.", 4),
+    ("FLOW", "The only time I'm absorbed is reading, maybe twenty minutes.", 0.33),
+    ("DONATION", "I donate quarterly to a charity.", 3),
+    ("DAILY_STEPS", "I walk my dog twice a day, around 9,000 steps.", 9),
 ]
 
 NEGATIONS = [
@@ -72,6 +83,10 @@ NEGATIONS = [
     ("SUPPORTING_OTHERS", "I don't help anyone.", 0),
     ("TIME_FOR_PASSION", "I have no hobbies.", 0),
     ("SOCIAL_NETWORK", "I don't talk to anyone most days.", 0),
+    ("CORE_CIRCLE", "There's nobody I'm really close to.", 0),
+    ("PERSONAL_AWARDS", "I've never won an award.", 0),
+    ("SOCIAL_NETWORK", "Most days I don't speak to a single person.", 0),
+    ("LOST_VACATION", "I've never lost a holiday day.", 0),
 ]
 
 INTERFERENCE = [
@@ -87,6 +102,10 @@ INTERFERENCE = [
     ("My 4 close friends and I walk about 6,000 steps together each day.",
      {"CORE_CIRCLE": 4, "DAILY_STEPS": 6}, []),
     ("I'm 35 and I meditate twice a week.", {"WEEKLY_MEDITATION": 2}, []),
+    ("I meditate once a week but argue with my brother three times a week.", {"WEEKLY_MEDITATION": 1, "DAILY_SHOUTING": 3}, []),
+    ("I don't really have hobbies anymore, maybe an hour a day of guitar.",
+     {"TIME_FOR_PASSION": 1}, []),
+    ("I have 2 close friends here and my family back home.", {"CORE_CIRCLE": 2}, []),
 ]
 
 NEUTRAL = [
@@ -179,7 +198,7 @@ def run_templates(ex):
         passed += sum(results)
         total += len(results)
     phrases = [reads_as(ex, item, text, expected, failures) for item, text, expected in LEVEL_PHRASES]
-    check("Phrases (stress, to-do, frequency words)", sum(phrases), len(phrases))
+    check("Phrases (levels, ratings, number words)", sum(phrases), len(phrases))
     check("TOTAL", passed + sum(phrases), total + len(phrases))
     return failures
 

@@ -76,15 +76,22 @@ class ExtractedItem(BaseModel):
     value: Optional[float]
     confidence: Confidence
     evidence: str
+    reader: Literal["rules", "ai"] = Field(
+        default="rules", description="'ai' when the AI model read this item, not the rules.")
 
 
 class JournalIn(BaseModel):
     entries: list[JournalAnswer] = Field(
         min_length=1, max_length=len(PROMPTS),
         description="Answers to journal_prompts, in the same order.")
+    ai_read: bool = Field(
+        default=False,
+        description="Let the AI model help read this entry. Only used if the person has "
+                    "turned on full-journal sharing (consent 'ai_journal_text').")
 
 
 class JournalOut(BaseModel):
+    ai_read: bool = Field(description="Whether the AI model helped read this entry.")
     items: dict[str, ExtractedItem]
     found: list[str] = Field(
         description="Items read with medium or high confidence: show for review.")
@@ -372,10 +379,10 @@ def questions(service: WellbeingService = Depends(get_service)):
 
 
 @app.post("/journal/extract", response_model=JournalOut)
-def journal_extract(body: JournalIn, _: str = Depends(current_user),
+def journal_extract(body: JournalIn, username: str = Depends(current_user),
                     service: WellbeingService = Depends(get_service)):
     try:
-        return service.extract_journal(body.entries)
+        return service.extract_journal(body.entries, username, body.ai_read)
     except JournalError as e:
         raise HTTPException(status_code=422, detail=str(e))
 

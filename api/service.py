@@ -14,6 +14,7 @@ from auth import (DUMMY_HASH, SESSION_DAYS, LoginThrottle, hash_password,  # noq
                   new_token, token_digest, verify_password)
 from highlights import answer_highlights  # noqa: E402
 from journal import PROMPTS, JournalError, make_extractor  # noqa: E402
+from llm_reader import LlmReader, merge  # noqa: E402
 from personalize import Personalizer, PersonalizeError  # noqa: E402
 from scoring import DEFAULT_PREFIX, QUESTIONS, Scorer  # noqa: E402
 from spacy_extractor import tidy_old_quote  # noqa: E402
@@ -75,8 +76,12 @@ PRIVACY_NOTICE = (
     "Your journal is analysed by Solace on its own server. Your full text is never saved: "
     "only the answers we extract and short quotes supporting them are stored.")
 AI_PRIVACY = (" If you've turned on full-journal sharing in Your data, your full text is also "
-              "given to the AI model running on Solace's server, and you can untick it for any "
-              "entry.")
+              "given to the AI model running on Solace's server, to help fill in your answers "
+              "and personalise your ideas. It isn't saved there either, and you can untick it "
+              "for any entry.")
+# The model reading a journal: one call, kept short so the person isn't left waiting.
+AI_READ_TIMEOUT = 60
+AI_READ_CONTEXT = 8192
 
 CONSENT_VERSION = "2026-12-07"
 CONSENT_SCOPES = ("ai_suggestions", "ai_journal_text")
@@ -181,6 +186,7 @@ class WellbeingService:
         self._extractor = None
         self.library = load_library(QUESTIONS)
         self.personalizer = Personalizer(self.library, backend=ai_backend)
+        self._reader = self._reader_backend = None
         self.throttle = LoginThrottle()
         with self._db():
             pass
@@ -225,14 +231,49 @@ class WellbeingService:
     def score(self, answers):
         return self.scorer.score(answers)
 
-    def extract_journal(self, entries):
+    @property
+    def journal_reader(self):
+        """The AI journal reader for the current model connection, or None without one. Its
+        topic check reuses the safety check's sentence embeddings when those are loaded."""
+        backend = self.personalizer.backend
+        if backend is None:
+            return None
+        if self._reader is None or self._reader_backend is not backend:
+            classifier = self.extractor.safety.classifier
+            embed = (lambda texts: classifier.model.encode(texts, normalize_embeddings=True)
+                     ) if classifier is not None else None
+            self._reader = LlmReader(lambda system, user, schema: backend.complete(
+                system, user, schema, temperature=0, timeout=AI_READ_TIMEOUT,
+                context=AI_READ_CONTEXT), embed=embed)
+            self._reader_backend = backend
+        return self._reader
+
+    def ai_reading_allowed(self, username):
+        return (self.journal_reader is not None and self.personalizer.available
+                and self.consents(username)["ai_journal_text"]["granted"])
+
+    def extract_journal(self, entries, username=None, ai_read=False):
+        """Reads the journal with the rules, then, if the person allowed it for this entry and
+        has the consent on, lets the AI model fill the gaps. Any model failure leaves the rules'
+        reading as it was."""
         if isinstance(entries, (list, tuple)):
             if len(entries) > len(PROMPTS):
                 raise JournalError(f"Expected at most {len(PROMPTS)} journal answers.")
             entries = dict(zip(PROMPTS, entries))
         extraction = self.extractor.extract(entries)
-        items = extraction["items"]
+        flagged = extraction["safety_concern"] or extraction["safety_question"]
+        ai_items, used_ai = {}, False
+        if ai_read and username and not flagged and self.ai_reading_allowed(username):
+            missing = [i for i, info in extraction["items"].items() if not is_found(info)]
+            try:
+                ai_items = self.journal_reader.read(entries, missing, known=extraction["items"])
+                used_ai = True
+            except Exception as e:
+                log.warning("AI journal reading failed (%s); using the rules alone.",
+                            type(e).__name__)
+        items = merge(extraction["items"], ai_items)
         return {
+            "ai_read": used_ai,
             "items": items,
             "found": [i for i in self.items if is_found(items[i])],
             "unclear": [i for i in self.items if not is_found(items[i])],
@@ -266,7 +307,8 @@ class WellbeingService:
             else:
                 origin = "corrected"
             details[item] = {"origin": origin, "confidence": info["confidence"],
-                             "evidence": info["evidence"]}
+                             "evidence": info["evidence"],
+                             "reader": info.get("reader", "rules")}
         return {"items": details, "safety_concern": safety_concern,
                 "safety_question_asked": bool(extraction.get("safety_question_asked")),
                 "safety_answer": extraction.get("safety_answer")}

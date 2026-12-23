@@ -176,18 +176,21 @@ class OllamaBackend:
             self._checked_at = time.monotonic()
         return self._available
 
-    def complete(self, system, user, schema):
+    def complete(self, system, user, schema, temperature=0.3, timeout=OLLAMA_TIMEOUT,
+                 context=None):
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
             "format": schema,
             "stream": False,
-            "options": {"temperature": 0.3},
+            "options": {"temperature": temperature},
         }
+        if context:
+            body["options"]["num_ctx"] = context
         if self.think is not None:
             body["think"] = self.think
-        response = self.post(f"{self.url}/api/chat", body, OLLAMA_TIMEOUT)
+        response = self.post(f"{self.url}/api/chat", body, timeout)
         if response.get("done_reason") not in (None, "stop"):
             raise PersonalizeError(f"unexpected done reason {response.get('done_reason')}")
         text = (response.get("message") or {}).get("content")

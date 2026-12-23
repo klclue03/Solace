@@ -72,10 +72,10 @@ export const getQuestions = () => request("/questions");
 
 export const getHistory = () => request("/me/responses");
 
-export const extractJournal = (entries) =>
+export const extractJournal = (entries, aiRead = false) =>
   request("/journal/extract", {
     method: "POST",
-    body: JSON.stringify({ entries }),
+    body: JSON.stringify({ entries, ai_read: aiRead }),
   });
 
 export const submitResponse = ({

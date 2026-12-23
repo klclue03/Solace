@@ -755,6 +755,112 @@ def check_radio(client):
             client.app.state.radio = previous
 
 
+class FakeReader:
+    """Stands in for Ollama when the AI model reads a journal: replies with given facts."""
+    def __init__(self):
+        self.calls, self.replies = [], []
+
+    def get(self, url, timeout):
+        return {"models": [{"name": "qwen3.5:9b"}]}
+
+    def post(self, url, body, timeout):
+        self.calls.append(body)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return {"model": body["model"], "done_reason": "stop",
+                "message": {"role": "assistant", "content": json.dumps({"facts": reply})}}
+
+
+def fact(item, quote, amount, unit="count", per="none", out_of=None):
+    return {"item": item, "quote": quote, "amount": amount, "unit": unit, "out_of": out_of,
+            "per": per}
+
+
+def check_journal_ai(client):
+    print("\n== AI help reading journals ==")
+    service = client.app.state.service
+    previous = service.personalizer.backend
+    fake = FakeReader()
+    service.personalizer.backend = OllamaBackend(get=fake.get, post=fake.post)
+    wren = sign_up(client, "juniper")
+    journal = ["Most nights I get around 6 hours of shut-eye.",
+               "I have three people I could call at 3am. I talk to 5 people a day.",
+               "Honestly I eat loads of fruit."]
+
+    def extract(ai_read=True, entries=journal):
+        return client.post("/journal/extract", json={"entries": entries, "ai_read": ai_read},
+                           headers=wren).json()
+
+    try:
+        body = extract()
+        check("no AI reading without the journal-text consent",
+              not fake.calls and body["ai_read"] is False)
+        client.put("/me/consents/ai_suggestions", json={"granted": True}, headers=wren)
+        client.put("/me/consents/ai_journal_text", json={"granted": True}, headers=wren)
+        check("no AI reading when the entry isn't shared", not extract(False)["ai_read"]
+              and not fake.calls)
+
+        fake.replies.append([
+            fact("SLEEP_HOURS", "6 hours of shut-eye", 6, "hours", "day"),
+            fact("CORE_CIRCLE", "three people I could call at 3am", 3),
+            fact("FRUITS_VEGGIES", "I eat loads of fruit", 4, per="day"),
+            fact("PLACES_VISITED", "I went to Rome and Paris", 2, per="year"),
+            fact("SOCIAL_NETWORK", "I talk to 5 people a day", 9, per="day"),
+        ])
+        body = extract()
+        items = body["items"]
+        asked = fake.calls[-1]["format"]["properties"]["facts"]["items"]["properties"]["item"]["enum"]
+        check("the model is only asked about items the rules missed",
+              "SOCIAL_NETWORK" not in asked and "SLEEP_HOURS" in asked, asked)
+        check("a verified AI reading is pre-filled, marked as read by the AI",
+              body["ai_read"] and "SLEEP_HOURS" in body["found"]
+              and items["SLEEP_HOURS"] == {"value": 6, "confidence": "medium",
+                                           "evidence": "Most nights I get around 6 hours of shut-eye.",
+                                           "reader": "ai"}, items["SLEEP_HOURS"])
+        check("an amount traced to a number word in the quote counts as verified",
+              items["CORE_CIRCLE"]["value"] == 3 and "CORE_CIRCLE" in body["found"])
+        check("an amount the quote doesn't contain is only a hint",
+              items["FRUITS_VEGGIES"]["confidence"] == "low"
+              and "FRUITS_VEGGIES" in body["unclear"] and items["FRUITS_VEGGIES"]["value"] == 4,
+              items["FRUITS_VEGGIES"])
+        check("a quote that isn't in the journal is dropped",
+              items["PLACES_VISITED"]["value"] is None)
+        check("the rules' own readings are never replaced",
+              items["SOCIAL_NETWORK"]["value"] == 5 and items["SOCIAL_NETWORK"]["reader"] == "rules")
+
+        fake.replies.append([fact("FLOW", "lose myself in painting for twenty minutes", 20,
+                                  "minutes", "day")])
+        flow = extract(entries=["Most nights I lose myself in painting for twenty minutes."]
+                       )["items"]["FLOW"]
+        check("units are converted by code, not the model",
+              flow["reader"] == "ai" and abs(flow["value"] - 1 / 3) < 0.01, flow)
+
+        fake.replies.append([fact("SLEEP_HOURS", "6h30 sleep most nights", 6.5, "hours", "day"),
+                             fact("PLACES_VISITED", "went to a new climbing gym last week", 1,
+                                  per="week")])
+        items = extract(entries=["6h30 sleep most nights, 10 on sunday if nobody wakes me.",
+                                 "I went to a new climbing gym last week."])["items"]
+        check("hours and minutes like 6h30 count as a number in the quote",
+              items["SLEEP_HOURS"]["value"] == 6.5
+              and items["SLEEP_HOURS"]["confidence"] == "medium", items["SLEEP_HOURS"])
+        check("a one-off ('last week') isn't multiplied up as if it were a rate",
+              items["PLACES_VISITED"]["value"] == 1
+              and items["PLACES_VISITED"]["confidence"] == "low", items["PLACES_VISITED"])
+
+        fake.replies.append(TimeoutError())
+        body = extract()
+        check("a model failure falls back to the rules", body["ai_read"] is False
+              and body["items"]["SLEEP_HOURS"]["value"] is None)
+        calls = len(fake.calls)
+        body = extract(entries=[UNCLEAR_ENTRY, "I sleep badly."])
+        check("no AI reading when the journal raises a safety concern",
+              len(fake.calls) == calls and body["ai_read"] is False)
+    finally:
+        service.personalizer.backend = previous
+        client.request("DELETE", "/me", json={"password": PASSWORD}, headers=wren)
+
+
 def library_title(library, item_id):
     return next(e["title"] for e in library["interventions"] if e["id"] == item_id)
 
@@ -773,6 +879,7 @@ def main():
         check_personalization(client, answers)
         check_ollama_status(client, client.app.state.service)
         check_radio(client)
+        check_journal_ai(client)
     print(f"\n{sum(results)}/{len(results)} API checks passed")
 
 

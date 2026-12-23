@@ -12,6 +12,9 @@ function WriteStep({
   privacyNotice,
   entries,
   setEntries,
+  canShare,
+  share,
+  setShare,
   onAnalyse,
   onBack,
   busy,
@@ -57,6 +60,21 @@ function WriteStep({
         </label>
       ))}
 
+      {canShare && (
+        <label className="checkbox share-journal">
+          <input
+            type="checkbox"
+            checked={share}
+            onChange={(event) => setShare(event.target.checked)}
+          />
+          <span>
+            Let the AI on Solace's server read this entry's full text, to help
+            fill in your answers and personalise your ideas. Solace won't save
+            it.
+          </span>
+        </label>
+      )}
+
       <FormFooter
         error={error}
         hint={
@@ -78,9 +96,6 @@ function ReviewStep({
   setAnswer,
   safetyAnswer,
   setSafetyAnswer,
-  canShare,
-  share,
-  setShare,
   onSubmit,
   onBack,
   submitting,
@@ -138,6 +153,9 @@ function ReviewStep({
                 extraOption={info.value}
               >
                 <blockquote className="evidence">“{info.evidence}”</blockquote>
+                {info.reader === "ai" && (
+                  <p className="hint">Read by the AI. Check it's right.</p>
+                )}
               </ScaleQuestion>
             );
           })}
@@ -169,20 +187,6 @@ function ReviewStep({
             );
           })}
         </section>
-      )}
-
-      {canShare && (
-        <label className="checkbox share-journal">
-          <input
-            type="checkbox"
-            checked={share}
-            onChange={(event) => setShare(event.target.checked)}
-          />
-          <span>
-            Let the AI on Solace's server read this entry's full text to
-            personalise my ideas. Solace won't save it.
-          </span>
-        </label>
       )}
 
       <FormFooter
@@ -239,7 +243,7 @@ export default function JournalScreen({
     setBusy(true);
     setExtractError(null);
     try {
-      const result = await extractJournal(entries);
+      const result = await extractJournal(entries, canShare && share);
       const prefilled = Object.fromEntries(
         result.found.map((id) => [id, result.items[id].value]),
       );
@@ -261,6 +265,9 @@ export default function JournalScreen({
         privacyNotice={meta.privacy_notice}
         entries={entries}
         setEntries={setEntries}
+        canShare={canShare}
+        share={share}
+        setShare={setShare}
         onAnalyse={analyse}
         onBack={onBack}
         busy={busy}
@@ -281,9 +288,6 @@ export default function JournalScreen({
       }
       safetyAnswer={safetyAnswer}
       setSafetyAnswer={setSafetyAnswer}
-      canShare={canShare && !safetyConcern}
-      share={share}
-      setShare={setShare}
       onSubmit={() =>
         onSubmit(
           answers,

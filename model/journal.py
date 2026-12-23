@@ -1,12 +1,19 @@
+# Five themes that between them touch every survey question. Each prompt names its topics and
+# asks for rough amounts ("about how many hours"), because the extractor needs a number or a
+# clear level to fill in an answer; anything left out becomes a follow-up question instead.
 PROMPTS = [
-    "Describe a recent typical day. What absorbed you, what are you working towards, "
-    "and how much did you get done?",
-    "What has been stressing you lately? How have you handled frustration or conflict? "
-    "Have you been taking your time off?",
-    "Who have you helped, given to, or felt close to recently? Have you been recognised for anything?",
-    "How active have you been? What have you been eating, where have you been, "
-    "and do you get time to reflect or meditate?",
-    "How many people do you talk to on a typical day, and how have you been sleeping?",
+    "Describe a typical day lately. What absorbs you so much you lose track of time, and for "
+    "about how long? How much time goes to the things you love, and how much of your to-do "
+    "list gets done?",
+    "What are you working towards, and how many years ahead can you picture it? What "
+    "achievements are you proud of, and have you been recognised or won awards for anything?",
+    "How stressed have you felt lately, and what's behind it? How often do you end up "
+    "shouting or sulking? Do you use all your time off, or do holiday days go unused?",
+    "About how many people do you talk to on a typical day, and how many are you really close "
+    "to? Who have you helped, and do you give time or money to good causes?",
+    "How active have you been, and roughly how many steps a day? How much fruit and veg do "
+    "you eat? Have you been anywhere new, how often do you get time to reflect, and how "
+    "many hours do you sleep?",
 ]
 
 
