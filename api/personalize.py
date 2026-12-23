@@ -177,7 +177,7 @@ class OllamaBackend:
         return self._available
 
     def complete(self, system, user, schema, temperature=0.3, timeout=OLLAMA_TIMEOUT,
-                 context=None):
+                 context=None, seed=None, max_tokens=None):
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system},
@@ -188,6 +188,12 @@ class OllamaBackend:
         }
         if context:
             body["options"]["num_ctx"] = context
+        if seed is not None:
+            body["options"]["seed"] = seed
+        if max_tokens:
+            # A hard stop: a model stuck repeating itself ends with done_reason "length",
+            # which is reported as an error so the caller can fall back.
+            body["options"]["num_predict"] = max_tokens
         if self.think is not None:
             body["think"] = self.think
         response = self.post(f"{self.url}/api/chat", body, timeout)

@@ -41,6 +41,27 @@ PERIOD_WINDOW = (-2, 5)
 SWAP_TYPO_MIN_LENGTH = 4
 EDIT_TYPO_MIN_LENGTH = 7
 CONFIDENT_NUMBER_DISTANCE = 3
+# Words that always count occurrences, so they're trusted anywhere in the keyword's clause.
+NUMBER_WORD = r"\d+|" + "|".join(sorted((w for w in WORD_NUMBERS if w != "half"), key=len,
+                                         reverse=True))
+# Using leave, and the ways of saying it wasn't used ("won't manage to use", "never take").
+USED = re.compile(r"\b(?:used|took|taken|use|take|got used|were used|was used)\b")
+NOT_USED = re.compile(r"\b(?:not|never|hardly|(?:won|can|couldn|didn|don|doesn|haven)'?t)\b"
+                      r"[^.,]{0,25}$")
+
+
+def to_amount(word):
+    if word in WORD_NUMBERS:
+        return float(WORD_NUMBERS[word])
+    return float(word) if word.isdigit() else None
+
+
+FREQUENCY_WORDS = {"once", "twice", "thrice"}
+# "half" is only an amount before a measure ("half an hour", "a half hour"), not in names
+# like "half marathon" or "half term".
+VAGUE = {"handful", "lot", "lots", "bunch", "couple", "few", "load", "loads", "thing", "stuff"}
+HALF_MEASURES = {"hour", "day", "week", "month", "year", "litre", "pint", "portion", "serving",
+                 "mile", "km", "kilometre", "cup", "bottle", "dozen"}
 SHORT_QUESTION_TOKENS = 4
 MAX_EVIDENCE_CHARS = 160
 # Where a long quote may stop: the end of a clause, or failing that a whole word.
@@ -49,6 +70,16 @@ DANGLING = {"a", "an", "and", "as", "at", "but", "for", "from", "in", "of", "on"
             "so", "that", "the", "to", "with"}
 
 MENTIONED = "mentioned"
+# What is still to do, for reading how much of a list gets done the other way round.
+LIST_LEFT = re.compile(r"\b(?:left|leave|still (?:open|on|to do|undone|unfinished|outstanding)"
+                       r"|not done|undone|unfinished|outstanding|carr(?:y|ied) over|roll over|"
+                       r"for the next|for tomorrow)\b")
+FRACTION_WORDS = [("three quarters", 0.75), ("two thirds", 2 / 3), ("a quarter", 0.25),
+                  ("a third", 1 / 3), ("half", 0.5)]
+# Words that say a leave number is about days not taken, rather than the allowance.
+LEAVE_LEFTOVER = re.compile(r"\b(?:left|unused|untaken|remain\w*|over|waste\w*|lost|lose|"
+                            r"los(?:ing|t)|expire\w*|carr(?:y|ied)|spare|forfeit\w*|"
+                            r"balance|didn't|did not|not)\b|n't\b")
 RANK = {"high": 3, "medium": 2, "low": 1}
 
 
@@ -226,8 +257,10 @@ class Sentence:
             value *= UNIT_FACTORS.get(unit, UNIT_FACTORS.get(t.lower_, 1))
         return value
 
-    def unit_quantity(self, units, anchor, sum_conjuncts=False, sum_units=False):
+    def unit_quantity(self, units, anchor, sum_conjuncts=False, sum_units=False, foods=()):
         candidates = []
+        if sum_units:
+            candidates += self.elided_amounts(units, foods)
         for i, t in enumerate(self.span):
             if any(self.matches(i, u) for u in units):
                 if sum_conjuncts and t.dep_ == "conj" and t.head.lemma_.lower() in PEOPLE:
@@ -242,6 +275,85 @@ class Sentence:
             # "a piece of fruit with breakfast and two portions of veg at dinner"
             return (sum(amounts),) + found[1:]
         return found
+
+    def elided_amounts(self, units, foods):
+        """Amounts whose unit is left out because it was said once already: 'two portions of
+        fruit and three of veg', '2 servings of fruit + 1 veg'."""
+        found = []
+        for i, t in enumerate(self.span):
+            if t.lower_ in ARTICLES or parse_number(t) is None:
+                continue
+            if t.dep_ in NUMBER_DEPS and t.head.lemma_.lower() in units:
+                continue  # "two portions": counted with its unit
+            of_food = any(c.lower_ == "of" and any(g.lemma_.lower() in foods for g in c.children)
+                          for c in t.children)
+            on_food = t.dep_ == "nummod" and t.head.lemma_.lower() in foods
+            if of_food or on_food:
+                found.append((parse_number(t), i))
+        return found
+
+    def leave_left(self):
+        """Unused leave worked out from what was used: 'used all but three' is 3, 'twelve days
+        and used only three' is 9, 'used every one of my ten days' is 0. None if the sentence
+        doesn't say how much was used."""
+        text = self.lower.replace("’", "'")
+        unused = re.search(rf"\b({NUMBER_WORD})\b[^.]{{0,20}}\b(?:unused|go to waste|left over)\b",
+                           text)
+        if unused:
+            return to_amount(unused.group(1))
+        but = re.search(rf"\ball but ({NUMBER_WORD})\b", text)
+        if but and USED.search(text):
+            return to_amount(but.group(1))
+        used = USED.search(text)
+        if not used or NOT_USED.search(text[:used.end()]):
+            return None
+        after = text[used.end():]
+        if re.match(r"\s*(?:them\s+)?(?:every one|every day|everything|all|the lot|my full|"
+                    r"the full|them all|along with all)\b", after):
+            return 0.0
+        number = re.match(rf"\s*(?:only |just )?({NUMBER_WORD})\b(?! more)", after)
+        if not number:
+            return None
+        taken = to_amount(number.group(1))
+        totals = [to_amount(m.group(1)) for m in re.finditer(
+            rf"\b({NUMBER_WORD})\b(?=[^.]{{0,25}}\b(?:days?|holiday|leave))", text[:used.start()])]
+        if "fortnight" in text[:used.start()]:
+            totals.append(14.0)
+        totals = [t for t in totals if t is not None and t >= taken]
+        return max(totals) - taken if totals else None
+
+    def list_left(self):
+        """How much of the list gets done, out of 10, when the sentence says what is left:
+        'one of my eight jobs is still on the board' is 8.75, 'I leave a quarter of my list'
+        is 7.5, 'five done, five left' is 5. None if it doesn't say what is left. The word
+        saying it's left must be next to the amount: 'I leave work at five' isn't one."""
+        text = self.lower.replace("’", "'")
+
+        def left_near(match):
+            return any(m.start() < match.end() + 30 and m.end() > match.start() - 12
+                       for m in LIST_LEFT.finditer(text))
+
+        done_left = re.search(rf"\b({NUMBER_WORD})\b[^.,;]{{0,20}}\b(?:done|finished|completed|"
+                              rf"ticked off)\b[^.]{{0,15}}?\b({NUMBER_WORD})\b", text)
+        if done_left and any(m.start() >= done_left.end(2) and m.start() < done_left.end(2) + 20
+                             for m in LIST_LEFT.finditer(text)):
+            done, left = to_amount(done_left.group(1)), to_amount(done_left.group(2))
+            if done is not None and left is not None and done + left:
+                return 10 * done / (done + left)
+        of = re.search(rf"\b({NUMBER_WORD})\b (?:out )?of (?:my |the |our |every )?"
+                       rf"({NUMBER_WORD})\b", text)
+        if of and left_near(of):
+            left, total = to_amount(of.group(1)), to_amount(of.group(2))
+            if left is not None and total and left <= total:
+                return 10 * (total - left) / total
+        for word, share in FRACTION_WORDS:
+            fraction = re.search(rf"\b{word}\b", text)
+            if fraction and left_near(fraction):
+                return 10 * (1 - share)
+        percent = re.search(r"(\d+(?:\.\d+)?) ?(?:%|per ?cent)", text)
+        if percent and left_near(percent) and float(percent.group(1)) <= 100:
+            return 10 - float(percent.group(1)) / 10
+        return None
 
     def rate_quantity(self, anchor):
         tokens = list(self.span)
@@ -306,8 +418,35 @@ class Sentence:
 
     def nearest_number(self, anchor):
         candidates = [(parse_number(t), i) for i, t in enumerate(self.span)
-                      if t.lower_ not in ARTICLES and (t.like_num or t.lower_ in WORD_NUMBERS)]
+                      if t.lower_ not in ARTICLES and (t.like_num or t.lower_ in WORD_NUMBERS)
+                      and not self.half_in_name(t)]
         return self.closest(candidates, anchor)
+
+    @staticmethod
+    def half_in_name(token):
+        return (token.lower_ == "half" and token.dep_ in ("compound", "amod")
+                and token.head.lemma_.lower() not in HALF_MEASURES)
+
+    def is_frequency(self, index):
+        """'twice', 'once', or a number followed by 'time(s)'."""
+        token = self.span[index]
+        following = self.span[index + 1] if index + 1 < len(self.span) else None
+        return (token.lower_ in FREQUENCY_WORDS
+                or (following is not None and following.lemma_.lower() == "time"))
+
+    def things_listed(self, anchor):
+        """How many things follow 'proud of': 'proud of finishing a marathon and getting my
+        licence' is 2."""
+        for token in self.span[anchor:]:
+            if token.lower_ == "of" and token.head.i == self.span[anchor].i:
+                objects = [c for c in token.children if c.dep_ in ("pobj", "pcomp")]
+                if not objects:
+                    return None
+                head, more = objects[0], len(list(objects[0].conjuncts))
+                if not more and (head.tag_ in ("NNS", "NNPS") or head.lemma_.lower() in VAGUE):
+                    return None  # "proud of a handful of things", "proud of my kids"
+                return 1 + more
+        return None
 
     def period_near(self, index):
         lo, hi = PERIOD_WINDOW
@@ -361,7 +500,8 @@ def per_period(value, sentence, index, rule):
 
 def counted_value(sentence, rule, anchor):
     found = sentence.unit_quantity(set(rule["units"]), anchor,
-                                   rule.get("sum_conjuncts", False), rule.get("sum_units", False))
+                                   rule.get("sum_conjuncts", False), rule.get("sum_units", False),
+                                   foods=set(rule["keywords"]))
     rate = sentence.rate_quantity(anchor) if rule.get("per") else None
     # A unit amount wins, unless only the bare rate is in the keyword's own clause:
     # "meditate once a week but argue three times a week".
@@ -383,6 +523,24 @@ def read_item(sentence, rule):
             return None
         result = counted_value(sentence, rule, unit_anchor)
         return result if result and result[1] == "high" else None
+
+    if rule.get("not_applicable") and rule["not_applicable"].search(
+            sentence.lower.replace("’", "'")):
+        return MENTIONED  # the question doesn't apply to them: leave it to be asked
+
+    if rule.get("leave_balance"):
+        left = sentence.leave_left()
+        if left is not None:
+            return left, "medium"
+        if not LEAVE_LEFTOVER.search(sentence.lower):
+            # 'They gave me 20 days off' is the allowance, not what went unused.
+            level = sentence.level(rule["levels"])
+            return level if level and level[1] != "low" else MENTIONED
+
+    if rule.get("list_left"):
+        done = sentence.list_left()
+        if done is not None:
+            return done, "medium"
 
     result = counted_value(sentence, rule, anchor)
     if result is not None:
@@ -413,6 +571,11 @@ def read_item(sentence, rule):
             value = PERIOD_DAYS[rule["per"]] / PERIOD_DAYS[period]
             return (rule["scale"](value) if "scale" in rule else value), "medium"
 
+    if rule.get("count_listed"):
+        listed = sentence.things_listed(anchor)
+        if listed:
+            return float(listed), "medium"
+
     if rule.get("count_people"):
         people = sentence.people_listed()
         if people:
@@ -422,7 +585,8 @@ def read_item(sentence, rule):
         found = sentence.nearest_number(anchor)
         if found is not None:
             number, index, same_clause, distance = found
-            confident = same_clause and distance <= CONFIDENT_NUMBER_DISTANCE
+            confident = same_clause and (distance <= CONFIDENT_NUMBER_DISTANCE
+                                         or sentence.is_frequency(index))
             return per_period(number, sentence, index, rule), "medium" if confident else "low"
 
     return level or MENTIONED

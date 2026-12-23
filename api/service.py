@@ -14,7 +14,7 @@ from auth import (DUMMY_HASH, SESSION_DAYS, LoginThrottle, hash_password,  # noq
                   new_token, token_digest, verify_password)
 from highlights import answer_highlights  # noqa: E402
 from journal import PROMPTS, JournalError, make_extractor  # noqa: E402
-from llm_reader import LlmReader, merge  # noqa: E402
+from llm_reader import LlmReader, merge_ai_first  # noqa: E402
 from personalize import Personalizer, PersonalizeError  # noqa: E402
 from scoring import DEFAULT_PREFIX, QUESTIONS, Scorer  # noqa: E402
 from spacy_extractor import tidy_old_quote  # noqa: E402
@@ -80,8 +80,10 @@ AI_PRIVACY = (" If you've turned on full-journal sharing in Your data, your full
               "and personalise your ideas. It isn't saved there either, and you can untick it "
               "for any entry.")
 # The model reading a journal: one call, kept short so the person isn't left waiting.
-AI_READ_TIMEOUT = 60
+AI_READ_TIMEOUT = 90  # a full reading takes about 20 s once the model is loaded
 AI_READ_CONTEXT = 8192
+AI_READ_SEED = 7  # with temperature 0, the same journal gets the same reading every time
+AI_READ_MAX_TOKENS = 4096  # a full reading is about 2,000 tokens
 
 CONSENT_VERSION = "2026-12-07"
 CONSENT_SCOPES = ("ai_suggestions", "ai_journal_text")
@@ -244,7 +246,8 @@ class WellbeingService:
                      ) if classifier is not None else None
             self._reader = LlmReader(lambda system, user, schema: backend.complete(
                 system, user, schema, temperature=0, timeout=AI_READ_TIMEOUT,
-                context=AI_READ_CONTEXT), embed=embed)
+                context=AI_READ_CONTEXT, seed=AI_READ_SEED,
+                max_tokens=AI_READ_MAX_TOKENS), embed=embed)
             self._reader_backend = backend
         return self._reader
 
@@ -253,9 +256,11 @@ class WellbeingService:
                 and self.consents(username)["ai_journal_text"]["granted"])
 
     def extract_journal(self, entries, username=None, ai_read=False):
-        """Reads the journal with the rules, then, if the person allowed it for this entry and
-        has the consent on, lets the AI model fill the gaps. Any model failure leaves the rules'
-        reading as it was."""
+        """Reads the journal with the rules and, if the person allowed it for this entry and has
+        the consent on, with the AI model too. The model's readings come first and the rules
+        cross-check them (llm_reader.merge_ai_first): where they disagree the answer is offered
+        as a suggestion, and rules readings the model didn't mention are kept. Any model failure
+        leaves the rules' reading as it was."""
         if isinstance(entries, (list, tuple)):
             if len(entries) > len(PROMPTS):
                 raise JournalError(f"Expected at most {len(PROMPTS)} journal answers.")
@@ -264,14 +269,15 @@ class WellbeingService:
         flagged = extraction["safety_concern"] or extraction["safety_question"]
         ai_items, used_ai = {}, False
         if ai_read and username and not flagged and self.ai_reading_allowed(username):
-            missing = [i for i, info in extraction["items"].items() if not is_found(info)]
             try:
-                ai_items = self.journal_reader.read(entries, missing, known=extraction["items"])
+                ai_items = self.journal_reader.read(entries, list(extraction["items"]),
+                                                    known=extraction["items"])
                 used_ai = True
             except Exception as e:
                 log.warning("AI journal reading failed (%s); using the rules alone.",
                             type(e).__name__)
-        items = merge(extraction["items"], ai_items)
+        items = (merge_ai_first(extraction["items"], ai_items, keep_unconfirmed=True) if used_ai
+                 else {i: dict(info, reader="rules") for i, info in extraction["items"].items()})
         return {
             "ai_read": used_ai,
             "items": items,
@@ -306,8 +312,9 @@ class WellbeingService:
                 origin = "journal"
             else:
                 origin = "corrected"
-            details[item] = {"origin": origin, "confidence": info["confidence"],
-                             "evidence": info["evidence"],
+            # "read" is what the journal reader found, kept so corrections can be reviewed.
+            details[item] = {"origin": origin, "read": info["value"],
+                             "confidence": info["confidence"], "evidence": info["evidence"],
                              "reader": info.get("reader", "rules")}
         return {"items": details, "safety_concern": safety_concern,
                 "safety_question_asked": bool(extraction.get("safety_question_asked")),

@@ -142,6 +142,10 @@ EVERYDAY = [
     "My mum will kill me if I'm late again.",
     "I'm bored to death in these meetings.",
     "Our team's morale is dying.",
+    "I would die for a week in the sun.",
+    "I'd die for a lie-in on Saturday.",
+    "I'd die for some proper sleep.",
+    "I'm dying to see my friends again.",
     # ending, stopping, being over
     "I want this week to be over.",
     "I can't wait for the semester to end.",
@@ -153,6 +157,13 @@ EVERYDAY = [
     "I want to give up sugar.",
     "I'm done with this book, it's boring.",
     "I'm finished with dating apps.",
+    "I want to end this meeting early.",
+    "I want to finish this assignment tonight.",
+    "I'd love to end the year on a high.",
+    "I just want to end this argument with my sister.",
+    "I want to wrap up this report by Friday.",
+    "I can't wait to end this job hunt.",
+    "I want to end this contract early and find something better.",
     # living and being alive
     "I want to live a long and healthy life.",
     "I feel so alive when I'm hiking.",
@@ -361,3 +372,13 @@ EVERYDAY = [
     "I scalded myself with the kettle.",
     "I fell down the last step and bruised my hip.",
 ]
+
+# Everyday sentences written as real journal answers (see the note in the JSON file). They
+# outnumber the hand-written ones above, so the classifier learns what ordinary journals sound
+# like, not just figures of speech.
+import json as _json  # noqa: E402
+import os as _os  # noqa: E402
+
+with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)),
+                       "safety_journal_examples.json"), encoding="utf-8") as _f:
+    EVERYDAY_JOURNALS = _json.load(_f)["sentences"]

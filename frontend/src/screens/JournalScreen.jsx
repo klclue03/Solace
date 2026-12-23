@@ -78,7 +78,12 @@ function WriteStep({
       <FormFooter
         error={error}
         hint={
-          !hasText && "Write something for at least one prompt to continue."
+          (!hasText &&
+            "Write something for at least one prompt to continue.") ||
+          (busy &&
+            canShare &&
+            share &&
+            "The AI is reading it too, which can take up to half a minute.")
         }
       >
         <button type="submit" className="primary" disabled={!hasText || busy}>
@@ -170,18 +175,33 @@ function ReviewStep({
           </header>
           {unclear.map((question) => {
             const info = extraction.items[question.id];
+            const suggested =
+              info.value != null ? Math.round(info.value * 10) / 10 : null;
+            const using =
+              suggested != null && answers[question.id] === suggested;
             return (
               <ScaleQuestion
                 key={question.id}
                 question={question}
                 value={answers[question.id]}
                 onChange={setAnswer}
+                extraOption={using ? suggested : undefined}
               >
-                {info.value != null && (
-                  <p className="hint">
-                    Your journal might suggest about {info.value} (“
-                    {info.evidence}”).
-                  </p>
+                {suggested != null && (
+                  <div className="suggestion">
+                    <p className="hint">
+                      Your journal might suggest about {suggested} (“
+                      {info.evidence}”).
+                    </p>
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={using}
+                      onClick={() => setAnswer(question.id, suggested)}
+                    >
+                      {using ? "Using this" : `Use ${suggested}`}
+                    </button>
+                  </div>
                 )}
               </ScaleQuestion>
             );

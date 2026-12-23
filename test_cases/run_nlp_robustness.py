@@ -47,6 +47,24 @@ TEMPLATES = {
 }
 
 LEVEL_PHRASES = [
+    # Holiday arithmetic and fruit/veg sums, from the P21-P30 sample (now tuning material):
+    ("LOST_VACATION", "I used every one of my ten holiday days at the café this year.", 0),
+    ("LOST_VACATION", "Of my twenty holiday days, all but two got used.", 2),
+    ("LOST_VACATION", "I had twelve days of holiday this year and used all but three.", 3),
+    ("LOST_VACATION", "I had twelve days of holiday this year and used only three.", 9),
+    ("LOST_VACATION", "I had a fortnight of leave coming, fourteen days on the books, and used nine.", 5),
+    ("LOST_VACATION", "I carried three days over from last year and used them along with all this "
+                      "year’s leave.", 0),
+    ("LOST_VACATION", "I get 25 days of holiday and took 20.", 5),
+    ("LOST_VACATION", "I never take all 25 days of my holiday, usually 5 go unused.", 5),
+    ("LOST_VACATION", "I dont take all holiday, 8 days I lose.", 8),
+    ("FRUITS_VEGGIES", "I usually eat two portions of fruit and three of veg.", 5),
+    ("FRUITS_VEGGIES", "2 servings of fruit + 1 veg usually.", 3),
+    ("FRUITS_VEGGIES", "I pack two portions of fruit and have two of veg at dinner each day.", 4),
+    # From real check-ins (test_cases/real_usage_report.py):
+    ("DAILY_SHOUTING", "I snapped at my brother twice this week.", 2),
+    ("ACHIEVEMENT", "I'm proud of finishing my first half marathon and getting my driving licence.", 2),
+    ("ACHIEVEMENT", "I'm proud of my degree.", 1),
     ("DAILY_STRESS", "I'm not stressed at all.", 0),
     ("DAILY_STRESS", "I'm a little stressed.", 2),
     ("DAILY_STRESS", "I'm pretty stressed.", 3),

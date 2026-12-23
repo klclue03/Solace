@@ -5,6 +5,7 @@ Slow: one model call per journal and per sentence.
 
     python3 test_cases/run_hybrid_eval.py            # held-out journals and unseen sentences
     python3 test_cases/run_hybrid_eval.py --all      # also the journals the rules were tuned on
+    python3 test_cases/run_hybrid_eval.py --fresh    # only the newest held-out batch
 """
 import json
 import os
@@ -103,11 +104,18 @@ def main():
     embed = (lambda texts: classifier.model.encode(texts, normalize_embeddings=True)
              ) if classifier is not None and "--no-topic" not in sys.argv else None
     reader = LlmReader(lambda s, u, sch: backend.complete(s, u, sch, temperature=0,
-                                                         timeout=120, context=8192), embed)
+                                                         timeout=120, context=8192,
+                                                         seed=7), embed)
     stats = {"seconds": []}
     cases = json.load(open(os.path.join(HERE, "journal_cases.json")))["cases"]
     unseen = json.load(open(os.path.join(HERE, "nlp_unseen.json")))
 
+    if "--fresh" in sys.argv:
+        print("== Fresh held-out journals (nothing tuned on them) ==")
+        journals(extractor, reader, scorer, [c for c in cases if c.get("fresh")], stats)
+        print(f"\nModel time per call: median {np.median(stats['seconds']):.1f}s, "
+              f"slowest {max(stats['seconds']):.1f}s ({len(stats['seconds'])} calls)")
+        return
     print("== Held-out journals ==")
     journals(extractor, reader, scorer, [c for c in cases if c.get("held_out")], stats)
     if "--all" in sys.argv:
@@ -122,4 +130,5 @@ def main():
           f"({len(s)} calls)")
 
 
-main()
+if __name__ == "__main__":
+    main()

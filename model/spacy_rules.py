@@ -88,12 +88,19 @@ RULES = {
         "units": ["thing", "achievement", "accomplishment", "moment"],
         "levels": [("nothing special", 0, "medium"), ("nothing to be proud", 0, "medium"),
                    ("proudest", 1, "medium")],
+        "count_listed": True,
     },
     "TODO_COMPLETED": {
         "keywords": ["to-do", "todo", "to do list", "list", "task", "assignment", "homework", "chores"],
         "units": [],
         "percent": True,
         "rating": 10,
+        "list_left": True,
+        # Someone without a to-do list has no answer, which is not the same as finishing 0%.
+        "not_applicable": re.compile(
+            r"\b(?:no|without|(?:don't|do not|never) (?:keep|write|make|have|use|do)|"
+            r"(?:haven't|have not) (?:written|made|kept|had|used|got))(?: a| any)? "
+            r"(?:to[- ]?do |task )?lists?\b"),
         "levels": [("nearly everything", 9, "medium"), ("almost everything", 9, "medium"),
                    ("everything", 10, "medium"), ("all of", 10, "medium"), ("most of", 8, "medium"),
                    ("three quarters", 7.5, "medium"), ("two thirds", 6.7, "medium"),
@@ -128,10 +135,20 @@ RULES = {
     },
     "LOST_VACATION": {
         "keywords": ["vacation", "holiday", "annual leave", "days off", "time off", "pto",
-                     "my leave", "leave days", "days of leave"],
+                     "my leave", "leave days", "days of leave", "of leave", "paid leave",
+                     "year's leave", "year’s leave"],
         "units": ["day"],
         "per": "year",
         "require_unit": True,
+        "leave_balance": True,
+        # No paid leave at all (self-employed, retired, a job without holidays) leaves the
+        # question unanswered, rather than 0 days lost. "No leave left" is still 0.
+        "not_applicable": re.compile(
+            r"\b(?:self[- ]employed|work for myself|my own boss|retired|retirement)\b"
+            r"|\b(?:no|don't get|do not get|don't have|never get)(?: any)? (?:paid )?"
+            r"(?:holidays?|annual leave|leave|time off|pto|holiday (?:allowance|balance|"
+            r"entitlement|pay))\b(?! ?(?:days?|left|remaining|unused|over|to spare|go|went|"
+            r"going|wasted))"),
         "levels": [("took all", 0, "medium"), ("take all", 0, "medium"), ("taken all", 0, "medium"),
                    ("used all", 0, "medium"), ("used up", 0, "medium")],
     },

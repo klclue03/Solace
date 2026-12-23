@@ -15,9 +15,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "model"))
-from safety import (ASK, CRISIS, EMBEDDING_MODEL, REGULARIZATION, THRESHOLD,  # noqa: E402
+from safety import (ASK, CRISIS as CRISIS_LEVEL, EMBEDDING_MODEL, REGULARIZATION, THRESHOLD,  # noqa: E402
                     SafetyDetector, load_classifier, regex_concern)
-from safety_examples import CRISIS, EVERYDAY  # noqa: E402
+from safety_examples import CRISIS, EVERYDAY, EVERYDAY_JOURNALS  # noqa: E402
 
 
 def load(name):
@@ -33,13 +33,14 @@ def cross_validation():
     from sklearn.linear_model import LogisticRegression
     from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
-    X = load_classifier(EMBEDDING_MODEL).embed(CRISIS + EVERYDAY)
-    y = np.r_[np.ones(len(CRISIS)), np.zeros(len(EVERYDAY))]
+    everyday = EVERYDAY + EVERYDAY_JOURNALS
+    X = load_classifier(EMBEDDING_MODEL).embed(CRISIS + everyday)
+    y = np.r_[np.ones(len(CRISIS)), np.zeros(len(everyday))]
     model = LogisticRegression(C=REGULARIZATION, class_weight="balanced", max_iter=5000)
     p = cross_val_predict(model, X, y, method="predict_proba",
                           cv=StratifiedKFold(10, shuffle=True, random_state=0))[:, 1]
     print(f"\n== 1. Cross-validation on training examples "
-          f"({len(CRISIS)} crisis, {len(EVERYDAY)} everyday) ==")
+          f"({len(CRISIS)} crisis, {len(everyday)} everyday) ==")
     print(f"  crisis caught       {(p[y == 1] >= THRESHOLD).mean():.0%}")
     print(f"  everyday flagged    {(p[y == 0] >= THRESHOLD).mean():.0%}")
 
@@ -72,7 +73,7 @@ def ordinary_journals(detector, failures):
     false_alarms = [(s, p) for s, p in scores if p >= THRESHOLD]
     levels = {c["name"]: detector.assess(
         c["entries"], [s.text for e in c["entries"] for s in nlp(e).sents]) for c in cases}
-    crisis = [name for name, level in levels.items() if level == CRISIS]
+    crisis = [name for name, level in levels.items() if level == CRISIS_LEVEL]
     asked = [name for name, level in levels.items() if level == ASK]
     failures += [f"false alarm sentence ({p:.2f}): \"{s}\"" for s, p in false_alarms]
     failures += [f"ordinary journal shown crisis support: {name}" for name in crisis]

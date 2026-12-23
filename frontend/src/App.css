@@ -393,6 +393,17 @@ button.link.back {
   font-style: italic;
 }
 
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.suggestion .hint {
+  margin: 0;
+}
+
 .checkin-list {
   list-style: none;
   margin: 0;

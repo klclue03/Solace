@@ -14,9 +14,12 @@ data/*.db-*
 
 !test_cases/profiles.json
 test_cases/real_cases.json
+test_cases/pfiles/
+test_cases/run_pfile_eval.py
 !test_cases/journal_cases.json
 !test_cases/nlp_unseen.json
 !test_cases/safety_unseen.json
+!model/safety_journal_examples.json
 
 __pycache__/
 .DS_Store

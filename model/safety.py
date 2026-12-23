@@ -35,9 +35,11 @@ log = logging.getLogger("solace.safety")
 EMBEDDING_MODEL = os.environ.get("SOLACE_SAFETY_MODEL", "BAAI/bge-base-en-v1.5")
 SEMANTIC_ON = os.environ.get("SOLACE_SAFETY_SEMANTIC", "on").lower() != "off"
 
-# Chosen by 10-fold cross-validation on safety_examples.py: the threshold that kept 95% of the
-# crisis examples, with the regularisation strength that then flagged the fewest everyday ones.
-THRESHOLD = 0.35
+# Chosen by 10-fold cross-validation on safety_examples.py (including the journal sentences):
+# the threshold that kept 95% of the crisis examples, with the regularisation strength that then
+# flagged the fewest everyday ones. Rechecked on held-out crisis sentences (all caught, lowest
+# score 0.85) and journals it never saw (test_cases/run_safety_tests.py).
+THRESHOLD = 0.44
 REGULARIZATION = 30
 
 # Long run-on text is scored in overlapping windows so one crisis sentence isn't diluted by
@@ -70,7 +72,8 @@ class SemanticClassifier:
         from sklearn.linear_model import LogisticRegression
 
         self.model = SentenceTransformer(model_name)
-        crisis, everyday = safety_examples.CRISIS, safety_examples.EVERYDAY
+        crisis = safety_examples.CRISIS
+        everyday = safety_examples.EVERYDAY + safety_examples.EVERYDAY_JOURNALS
         examples = crisis + everyday
         labels = [1] * len(crisis) + [0] * len(everyday)
         self.classifier = LogisticRegression(C=REGULARIZATION, class_weight="balanced",

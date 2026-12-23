@@ -772,9 +772,9 @@ class FakeReader:
                 "message": {"role": "assistant", "content": json.dumps({"facts": reply})}}
 
 
-def fact(item, quote, amount, unit="count", per="none", out_of=None):
-    return {"item": item, "quote": quote, "amount": amount, "unit": unit, "out_of": out_of,
-            "per": per}
+def fact(item, quote, amount, unit="count", per="none", out_of=None, whose="self", when="now"):
+    return {"item": item, "quote": quote, "amounts": [amount], "unit": unit, "combine": "one",
+            "out_of": out_of, "per": per, "whose": whose, "when": when}
 
 
 def check_journal_ai(client):
@@ -811,8 +811,8 @@ def check_journal_ai(client):
         body = extract()
         items = body["items"]
         asked = fake.calls[-1]["format"]["properties"]["facts"]["items"]["properties"]["item"]["enum"]
-        check("the model is only asked about items the rules missed",
-              "SOCIAL_NETWORK" not in asked and "SLEEP_HOURS" in asked, asked)
+        check("the model is asked about every question, including ones the rules found",
+              "SOCIAL_NETWORK" in asked and "SLEEP_HOURS" in asked, asked)
         check("a verified AI reading is pre-filled, marked as read by the AI",
               body["ai_read"] and "SLEEP_HOURS" in body["found"]
               and items["SLEEP_HOURS"] == {"value": 6, "confidence": "medium",
@@ -826,8 +826,24 @@ def check_journal_ai(client):
               items["FRUITS_VEGGIES"])
         check("a quote that isn't in the journal is dropped",
               items["PLACES_VISITED"]["value"] is None)
-        check("the rules' own readings are never replaced",
-              items["SOCIAL_NETWORK"]["value"] == 5 and items["SOCIAL_NETWORK"]["reader"] == "rules")
+        check("an AI reading that contradicts the rules becomes a suggestion, not a pre-fill",
+              items["SOCIAL_NETWORK"]["value"] == 5
+              and items["SOCIAL_NETWORK"]["confidence"] == "low"
+              and "SOCIAL_NETWORK" in body["unclear"], items["SOCIAL_NETWORK"])
+
+        fake.replies.append([fact("SOCIAL_NETWORK", "I talk to 5 people a day", 5, per="day"),
+                             fact("DAILY_STEPS", "My wife does 12,000 steps a day", 12000,
+                                  "steps", "day", whose="someone else")])
+        body = extract(entries=["I talk to 5 people a day. I sleep 7 hours a night.",
+                                "My wife does 12,000 steps a day."])
+        items = body["items"]
+        check("a rules reading the AI confirms stays pre-filled",
+              items["SOCIAL_NETWORK"]["value"] == 5 and "SOCIAL_NETWORK" in body["found"])
+        check("a rules reading the AI doesn't mention stays pre-filled",
+              items["SLEEP_HOURS"]["value"] == 7 and items["SLEEP_HOURS"]["reader"] == "rules"
+              and "SLEEP_HOURS" in body["found"], items["SLEEP_HOURS"])
+        check("someone else's number clears the question instead of pre-filling it",
+              items["DAILY_STEPS"]["value"] is None, items["DAILY_STEPS"])
 
         fake.replies.append([fact("FLOW", "lose myself in painting for twenty minutes", 20,
                                   "minutes", "day")])
@@ -847,6 +863,47 @@ def check_journal_ai(client):
         check("a one-off ('last week') isn't multiplied up as if it were a rate",
               items["PLACES_VISITED"]["value"] == 1
               and items["PLACES_VISITED"]["confidence"] == "low", items["PLACES_VISITED"])
+
+        fake.replies.append([fact("FLOW", "lose myself in the garden for a good three or four hours",
+                                  3, "hours", "day"),
+                             fact("PLACES_VISITED", "Lisbon and Porto", 2, per="year")])
+        items = extract(entries=["I lose myself in the garden for a good three or four hours.",
+                                 "This year I've been to Lisbon and Porto for the first time."]
+                        )["items"]
+        check("'three or four hours' is read as the midpoint", items["FLOW"]["value"] == 3.5
+              and items["FLOW"]["reader"] == "ai", items["FLOW"])
+        check("a list of two places counts as 2, verified",
+              items["PLACES_VISITED"]["value"] == 2
+              and items["PLACES_VISITED"]["confidence"] == "medium", items["PLACES_VISITED"])
+
+        leave = dict(fact("LOST_VACATION", "They gave me 20 days off last year. I took a dozen in "
+                          "May and another five around Christmas.", 12, "days", out_of=20),
+                     amounts=[12, 5], combine="add", amounts_are="the rest")
+        jobs = dict(fact("TODO_COMPLETED", "only one of my eight jobs is still on the board", 1,
+                         "rating", out_of=8), amounts_are="the rest")
+        fake.replies.append([leave, jobs])
+        items = extract(entries=["Usually only one of my eight jobs is still on the board.",
+                                 "They gave me 20 days off last year. I took a dozen in May and "
+                                 "another five around Christmas."])["items"]
+        check("leave days taken are subtracted from the allowance by code (20 - 12 - 5)",
+              items["LOST_VACATION"]["value"] == 3
+              and items["LOST_VACATION"]["confidence"] == "medium", items["LOST_VACATION"])
+        check("tasks still left are turned into how much gets done (7 of 8)",
+              items["TODO_COMPLETED"]["value"] == 8.75
+              and items["TODO_COMPLETED"]["confidence"] == "medium", items["TODO_COMPLETED"])
+
+        fake.replies.append([fact("LOST_VACATION", "no paid holidays in this job", 0, "days")])
+        body = extract(entries=["I sell candles from home.", "no paid holidays in this job."])
+        check("a question that doesn't apply (no paid holidays) is asked, not answered 0",
+              body["items"]["LOST_VACATION"]["value"] is None
+              and "LOST_VACATION" not in body["found"], body["items"]["LOST_VACATION"])
+        calls = len(fake.calls)
+        fake.replies.append([])
+        extract(entries=["I lose myself in the garden for a good three or four hours."])
+        sent = fake.calls[-1]["messages"][1]["content"]
+        check("the model sees each answer with its journal question",
+              len(fake.calls) == calls + 1 and sent.startswith("Journal question: ")
+              and "Their answer: I lose myself" in sent, sent[:120])
 
         fake.replies.append(TimeoutError())
         body = extract()
