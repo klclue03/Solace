@@ -1,0 +1,37 @@
+.gears {
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+  fill: currentColor;
+  fill-rule: evenodd;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.gear {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gear-turn 4s linear infinite;
+}
+
+/* Gears that touch turn opposite ways; the small one is faster in proportion to its size. */
+.gear-right {
+  animation-direction: reverse;
+}
+
+.gear-small {
+  animation-duration: 2.8s;
+}
+
+@keyframes gear-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gear {
+    animation: none;
+  }
+}

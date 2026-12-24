@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { extractJournal, getConsents } from "../api";
+import useDraft from "../useDraft";
 import FormFooter from "../components/FormFooter";
+import Gears from "../components/Gears";
 import SafetyQuestion from "../components/SafetyQuestion";
 import ScaleQuestion from "../components/ScaleQuestion";
 import SupportMessage from "../components/SupportMessage";
@@ -21,6 +23,7 @@ function WriteStep({
   error,
 }) {
   const hasText = entries.some((entry) => entry.trim());
+  const aiReading = busy && canShare && share;
 
   function update(index, text) {
     setEntries((current) =>
@@ -80,13 +83,17 @@ function WriteStep({
         hint={
           (!hasText &&
             "Write something for at least one prompt to continue.") ||
-          (busy &&
-            canShare &&
-            share &&
-            "The AI is reading it too, which can take up to half a minute.")
+          (aiReading &&
+            "The AI is reading it too, which can take up to a minute.") ||
+          "Next, you'll check the answers Solace found in your journal before anything is saved."
         }
       >
-        <button type="submit" className="primary" disabled={!hasText || busy}>
+        <button
+          type="submit"
+          className={aiReading ? "primary ai-reading" : "primary"}
+          disabled={!hasText || busy}
+        >
+          {aiReading && <Gears />}
           {busy ? "Reading your journal…" : "Continue"}
         </button>
       </FormFooter>
@@ -231,17 +238,24 @@ export default function JournalScreen({
   onBack,
   submitting = false,
   error = null,
+  draftKey = null,
 }) {
-  const [entries, setEntries] = useState(() =>
-    meta.journal_prompts.map(() => ""),
+  // Kept as drafts so a refresh doesn't lose them (see useDraft). A saved journal only
+  // fits if the prompts are still the same number.
+  const draft = (name) => draftKey && `${draftKey}.${name}`;
+  const [entries, setEntries] = useDraft(
+    draft("entries"),
+    () => meta.journal_prompts.map(() => ""),
+    (saved) =>
+      Array.isArray(saved) && saved.length === meta.journal_prompts.length,
   );
-  const [extraction, setExtraction] = useState(null);
-  const [answers, setAnswers] = useState({});
-  const [safetyAnswer, setSafetyAnswer] = useState(null);
+  const [extraction, setExtraction] = useDraft(draft("extraction"), null);
+  const [answers, setAnswers] = useDraft(draft("answers"), {});
+  const [safetyAnswer, setSafetyAnswer] = useDraft(draft("safety"), null);
   const [busy, setBusy] = useState(false);
   const [extractError, setExtractError] = useState(null);
   const [canShare, setCanShare] = useState(false);
-  const [share, setShare] = useState(true);
+  const [share, setShare] = useDraft(draft("share"), true);
 
   useEffect(() => {
     let cancelled = false;

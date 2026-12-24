@@ -15,6 +15,7 @@ sys.path[:0] = [API_DIR, os.path.join(os.path.dirname(API_DIR), "model")]
 from journal import PROMPTS, JournalError  # noqa: E402
 from ollama_server import OllamaServer  # noqa: E402
 from personalize import OllamaBackend  # noqa: E402
+from pets import MAX_PHOTO_BYTES, MAX_PHOTOS, Gallery, PhotoError  # noqa: E402
 from radio import Radio  # noqa: E402
 from service import (CONSENT_VERSION, DEFAULT_DB, AuthError, ConsentError,  # noqa: E402
                      TooManyAttempts, UsernameTaken, WellbeingService)
@@ -250,6 +251,30 @@ class StationsOut(BaseModel):
     stations: list[Station]
 
 
+class GalleryPhoto(BaseModel):
+    id: str
+    url: str = Field(description="Unsplash image link for the full photo.")
+    thumb: str = Field(description="Unsplash image link for a small version.")
+    alt: str
+    photographer: str
+    photographer_url: str
+    photo_url: str = Field(description="The photo's page on Unsplash.")
+
+
+class GalleryOut(BaseModel):
+    photos: list[GalleryPhoto]
+
+
+class PetPhoto(BaseModel):
+    id: int
+    uploaded_at: str
+
+
+class PetPhotosOut(BaseModel):
+    photos: list[PetPhoto]
+    max_photos: int
+
+
 class HistoryOut(BaseModel):
     user_id: str
     responses: list[HistoryEntry]
@@ -370,6 +395,70 @@ def radio_track(station_id: str, track: str, radio: Radio = Depends(get_radio)):
     if path is None:
         raise HTTPException(status_code=404, detail="No such track.")
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+
+
+def get_gallery(request: Request) -> Gallery:
+    if not hasattr(request.app.state, "gallery"):
+        request.app.state.gallery = Gallery()
+    return request.app.state.gallery
+
+
+@app.get("/pets/gallery", response_model=GalleryOut)
+def pet_gallery(gallery: Gallery = Depends(get_gallery)):
+    """Pet photos from Unsplash, with the credit to show. The images load from Unsplash."""
+    return {"photos": gallery.photos()}
+
+
+def pet_photos_out(service, username):
+    return {"photos": service.pet_photos(username), "max_photos": MAX_PHOTOS}
+
+
+@app.get("/me/pets", response_model=PetPhotosOut)
+def my_pet_photos(username: str = Depends(current_user),
+                  service: WellbeingService = Depends(get_service)):
+    return pet_photos_out(service, username)
+
+
+@app.post("/me/pets", response_model=PetPhoto, status_code=201,
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "image/jpeg": {"schema": {"type": "string", "format": "binary"}}}}})
+async def upload_pet_photo(request: Request, username: str = Depends(current_user),
+                           service: WellbeingService = Depends(get_service)):
+    """Upload a photo of your pet as the request body (image/jpeg, up to 3 MB). Its metadata,
+    such as where it was taken, is removed before it is saved."""
+    if request.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
+        raise HTTPException(status_code=415, detail="Only JPEG photos can be uploaded.")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="Photos can be up to 3 MB.")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_PHOTO_BYTES:
+            raise HTTPException(status_code=413, detail="Photos can be up to 3 MB.")
+    try:
+        return service.add_pet_photo(username, bytes(data))
+    except PhotoError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@app.get("/me/pets/{photo_id}", response_class=Response,
+         responses={200: {"content": {"image/jpeg": {}}}})
+def my_pet_photo(photo_id: int = Path(ge=1), username: str = Depends(current_user),
+                 service: WellbeingService = Depends(get_service)):
+    data = service.pet_photo(username, photo_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Photo not found.")
+    return Response(data, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/me/pets/{photo_id}", status_code=204)
+def delete_my_pet_photo(photo_id: int = Path(ge=1), username: str = Depends(current_user),
+                        service: WellbeingService = Depends(get_service)):
+    if not service.delete_pet_photo(username, photo_id):
+        raise HTTPException(status_code=404, detail="Photo not found.")
+    return Response(status_code=204)
 
 
 @app.get("/questions", response_model=QuestionsOut)

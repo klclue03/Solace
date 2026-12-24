@@ -8,6 +8,7 @@
 !api/interventions.json
 !music/stations.json
 !music/download.sh
+!pets/photos.json
 !data/*.csv
 data/*.db
 data/*.db-*

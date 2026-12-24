@@ -313,6 +313,87 @@ def check_journal(client, questions):
     check("incomplete journal extraction -> 422", r.status_code == 422)
 
 
+def jpeg(payload=b"pixels"):
+    """A minimal JPEG-shaped file with a JFIF header, an EXIF segment holding a made-up GPS
+    note, and some image data."""
+    def segment(marker, body):
+        return bytes([0xFF, marker]) + (len(body) + 2).to_bytes(2, "big") + body
+    return (b"\xff\xd8" + segment(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00")
+            + segment(0xE1, b"Exif\x00\x00GPS 51.5N 0.1W") + segment(0xFE, b"a comment")
+            + segment(0xDB, b"\x00" + bytes(64)) + segment(0xDA, b"\x00\x01\x01\x00\x00\x3f\x00")
+            + payload + b"\xff\xd9")
+
+
+def check_pets(client):
+    from pets import MAX_PHOTOS, Gallery
+    print("\n== Pet photos ==")
+    folder = tempfile.mkdtemp()
+    good = {"id": "abc", "url": "https://images.unsplash.com/photo-1?w=1080",
+            "thumb": "https://images.unsplash.com/photo-1?w=400", "alt": "A dog on a sofa",
+            "photographer": "Sam", "photographer_url": "https://unsplash.com/@sam?utm_source=solace",
+            "photo_url": "https://unsplash.com/photos/abc?utm_source=solace"}
+    with open(os.path.join(folder, "photos.json"), "w") as f:
+        json.dump({"photos": [good, dict(good, id="evil", url="https://evil.example/x.jpg"),
+                              dict(good, id="nocredit", photographer="")]}, f)
+    previous = getattr(client.app.state, "gallery", None)
+    client.app.state.gallery = Gallery(folder)
+    try:
+        listed = client.get("/pets/gallery").json()["photos"]
+        check("the gallery lists photos with Unsplash links and a credit, without signing in",
+              [p["id"] for p in listed] == ["abc"], listed)
+        client.app.state.gallery = Gallery(tempfile.mkdtemp())
+        check("no photos.json yet: an empty gallery, not an error",
+              client.get("/pets/gallery").json() == {"photos": []})
+    finally:
+        client.app.state.gallery = previous
+
+    ivy, jo = sign_up(client, "ivy"), sign_up(client, "jodi")
+    as_jpeg = {"Content-Type": "image/jpeg"}
+    check("uploading needs signing in",
+          client.post("/me/pets", content=jpeg(), headers=as_jpeg).status_code == 401)
+    r = client.post("/me/pets", content=b"\x89PNG...", headers={**ivy, "Content-Type": "image/png"})
+    check("only JPEGs are accepted -> 415", r.status_code == 415, r.status_code)
+    r = client.post("/me/pets", content=b"not really a jpeg", headers={**ivy, **as_jpeg})
+    check("a file that isn't a JPEG is refused -> 422", r.status_code == 422, r.status_code)
+    r = client.post("/me/pets", content=jpeg(bytes(3 * 1024 * 1024)), headers={**ivy, **as_jpeg})
+    check("photos over 3 MB are refused -> 413", r.status_code == 413, r.status_code)
+
+    r = client.post("/me/pets", content=jpeg(), headers={**ivy, **as_jpeg})
+    check("a JPEG uploads -> 201", r.status_code == 201, r.text[:200])
+    photo = r.json()
+    mine = client.get("/me/pets", headers=ivy).json()
+    check("it's listed with the user's photos",
+          [p["id"] for p in mine["photos"]] == [photo["id"]] and mine["max_photos"] == MAX_PHOTOS)
+    image = client.get(f"/me/pets/{photo['id']}", headers=ivy)
+    check("the saved photo has its EXIF and comments removed, image data kept",
+          image.status_code == 200 and image.headers["content-type"] == "image/jpeg"
+          and b"GPS" not in image.content and b"a comment" not in image.content
+          and b"JFIF" in image.content and image.content.endswith(b"pixels\xff\xd9"))
+    check("another user can't see it -> 404",
+          client.get(f"/me/pets/{photo['id']}", headers=jo).status_code == 404
+          and client.get("/me/pets", headers=jo).json()["photos"] == []
+          and client.delete(f"/me/pets/{photo['id']}", headers=jo).status_code == 404)
+
+    exported = client.get("/me/export?format=json", headers=ivy).json()
+    check("the JSON export includes the photos",
+          [p["id"] for p in exported["pet_photos"]] == [photo["id"]]
+          and exported["pet_photos"][0]["image"].startswith("data:image/jpeg;base64,"))
+
+    for _ in range(MAX_PHOTOS - 1):
+        client.post("/me/pets", content=jpeg(), headers={**ivy, **as_jpeg})
+    r = client.post("/me/pets", content=jpeg(), headers={**ivy, **as_jpeg})
+    check(f"at most {MAX_PHOTOS} photos per account -> 422",
+          r.status_code == 422 and len(client.get("/me/pets", headers=ivy).json()["photos"])
+          == MAX_PHOTOS, r.status_code)
+
+    check("deleting a photo -> 204, then it's gone",
+          client.delete(f"/me/pets/{photo['id']}", headers=ivy).status_code == 204
+          and client.get(f"/me/pets/{photo['id']}", headers=ivy).status_code == 404)
+    client.request("DELETE", "/me", json={"password": PASSWORD}, headers=ivy)
+    check("deleting the account deletes its pet photos",
+          query("SELECT COUNT(*) FROM pet_photos WHERE username = 'ivy'") == [(0,)])
+
+
 def check_data_controls(client, answers):
     print("\n== Data controls ==")
     gina, hal = sign_up(client, "gina"), sign_up(client, "hal")
@@ -877,8 +958,8 @@ def check_journal_ai(client):
               and items["PLACES_VISITED"]["confidence"] == "medium", items["PLACES_VISITED"])
 
         leave = dict(fact("LOST_VACATION", "They gave me 20 days off last year. I took a dozen in "
-                          "May and another five around Christmas.", 12, "days", out_of=20),
-                     amounts=[12, 5], combine="add", amounts_are="the rest")
+                          "May and another five around Christmas.", 20, "days"),
+                     amounts=[20, 12, 5], combine="subtract")
         jobs = dict(fact("TODO_COMPLETED", "only one of my eight jobs is still on the board", 1,
                          "rating", out_of=8), amounts_are="the rest")
         fake.replies.append([leave, jobs])
@@ -936,6 +1017,7 @@ def main():
         check_personalization(client, answers)
         check_ollama_status(client, client.app.state.service)
         check_radio(client)
+        check_pets(client)
         check_journal_ai(client)
     print(f"\n{sum(results)}/{len(results)} API checks passed")
 

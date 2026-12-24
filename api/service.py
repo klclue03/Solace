@@ -1,3 +1,4 @@
+import base64
 import csv
 import io
 import json
@@ -15,6 +16,7 @@ from auth import (DUMMY_HASH, SESSION_DAYS, LoginThrottle, hash_password,  # noq
 from highlights import answer_highlights  # noqa: E402
 from journal import PROMPTS, JournalError, make_extractor  # noqa: E402
 from llm_reader import LlmReader, merge_ai_first  # noqa: E402
+from pets import MAX_PHOTOS as MAX_PET_PHOTOS, PhotoError, clean_jpeg  # noqa: E402
 from personalize import Personalizer, PersonalizeError  # noqa: E402
 from scoring import DEFAULT_PREFIX, QUESTIONS, Scorer  # noqa: E402
 from spacy_extractor import tidy_old_quote  # noqa: E402
@@ -65,6 +67,13 @@ CREATE TABLE IF NOT EXISTS suggestion_sets (
     attempts    INTEGER NOT NULL DEFAULT 1,
     created_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pet_photos (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT NOT NULL REFERENCES users (username),
+    created_at TEXT NOT NULL,
+    data       BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pet_photos_user ON pet_photos (username, created_at);
 """
 
 ADDED_COLUMNS = {
@@ -470,6 +479,7 @@ class WellbeingService:
             con.execute("DELETE FROM responses WHERE user_id = ?", (username,))
             con.execute("DELETE FROM suggestion_sets WHERE username = ?", (username,))
             con.execute("DELETE FROM consents WHERE username = ?", (username,))
+            con.execute("DELETE FROM pet_photos WHERE username = ?", (username,))
             con.execute("DELETE FROM sessions WHERE username = ?", (username,))
             con.execute("DELETE FROM users WHERE username = ?", (username,))
 
@@ -484,6 +494,8 @@ class WellbeingService:
             ai_sets = dict(con.execute(
                 "SELECT response_id, items FROM suggestion_sets WHERE username = ? "
                 "AND source = 'ai'", (username,)).fetchall())
+            pets = con.execute("SELECT id, created_at, data FROM pet_photos WHERE username = ? "
+                               "ORDER BY created_at, id", (username,)).fetchall()
         responses = [
             {"id": rid, "created_at": at, "source": source, "model_version": version,
              "overall": overall, "rest": rest, "subscores": json.loads(subscores),
@@ -495,7 +507,47 @@ class WellbeingService:
                 "account_created_at": account[0] if account else None,
                 "exported_at": timestamp(now()),
                 "consents": self.consents(username),
-                "responses": responses}
+                "responses": responses,
+                "pet_photos": [{"id": pid, "uploaded_at": at,
+                                "image": "data:image/jpeg;base64,"
+                                         + base64.b64encode(data).decode("ascii")}
+                               for pid, at, data in pets]}
+
+    def pet_photos(self, username):
+        """The user's own pet photos, oldest first: [{"id", "uploaded_at"}]."""
+        with self._db() as con:
+            rows = con.execute("SELECT id, created_at FROM pet_photos WHERE username = ? "
+                               "ORDER BY created_at, id", (username,)).fetchall()
+        return [{"id": pid, "uploaded_at": at} for pid, at in rows]
+
+    def add_pet_photo(self, username, data):
+        """Saves an uploaded JPEG, without its metadata. Raises PhotoError if it isn't one, is
+        too big, or the user already has the most photos allowed."""
+        cleaned = clean_jpeg(data)
+        with self._db() as con:
+            (count,) = con.execute("SELECT COUNT(*) FROM pet_photos WHERE username = ?",
+                                   (username,)).fetchone()
+            if count >= MAX_PET_PHOTOS:
+                raise PhotoError(f"You can keep up to {MAX_PET_PHOTOS} photos. Delete one to "
+                                 "add another.")
+            at = timestamp(now())
+            cursor = con.execute(
+                "INSERT INTO pet_photos (username, created_at, data) VALUES (?, ?, ?)",
+                (username, at, cleaned))
+        return {"id": cursor.lastrowid, "uploaded_at": at}
+
+    def pet_photo(self, username, photo_id):
+        """The photo's JPEG bytes, or None if the user has no such photo."""
+        with self._db() as con:
+            row = con.execute("SELECT data FROM pet_photos WHERE id = ? AND username = ?",
+                              (photo_id, username)).fetchone()
+        return row[0] if row else None
+
+    def delete_pet_photo(self, username, photo_id):
+        with self._db() as con:
+            cursor = con.execute("DELETE FROM pet_photos WHERE id = ? AND username = ?",
+                                 (photo_id, username))
+        return cursor.rowcount > 0
 
     def export_csv(self, username):
         responses = self.export(username)["responses"]

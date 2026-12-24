@@ -102,19 +102,15 @@ list people or things, use how many they listed.
 amounts mix hours and minutes, give them all in hours: "6 hours and 45 minutes" is [6, 0.75].
 - combine: how the amounts give the answer. "one" for a single amount. "add" when the answer is \
 their total: "an apple at breakfast and two portions of veg at dinner" is 1 + 2. "subtract" \
-when the answer is the first amount minus the rest: "8 hours in bed, one of them awake" is \
-8 - 1. "average" when the amounts are \
+when the answer is the first amount minus the rest: "I get 25 days of leave and took 20" is \
+25 - 20; "8 hours in bed, one of them awake" is 8 - 1. "average" when the amounts are \
 different typical values to average: "6 hours on weeknights and 9 at weekends".
-- out_of: for ratings such as "4 out of 5", "7/10", "a 3 on a ten-point scale" or "6 of \
-my 8 tasks", the top of the scale; for amounts that are part of a whole, the whole ("20 days \
-of leave", "my ten jobs"). Otherwise null.
-- amounts_are: "the answer" when the amounts are what the question asks about. "the rest" \
-when they are the other part of the whole, so the answer is what remains: tasks still left \
-when the question is how many get done ("one of my eight jobs is still on the board" is [1], \
-out_of 8, the rest; "I leave a quarter of my list" is [25] percent, the rest; "5 done, 5 \
-left" is [5], out_of 10, the answer), or leave days taken when the question is how many \
-went unused ("I get 20 days and took a dozen in May and five at Christmas" is [12, 5], add, \
-out_of 20, the rest). Don't do the subtraction yourself.
+- out_of: only for ratings such as "4 out of 5", "7/10", "a 3 on a ten-point scale" or "6 of \
+my 8 tasks": the top of the scale. Otherwise null.
+- amounts_are: for TODO_COMPLETED only, "the rest" when the amounts are the tasks still \
+left rather than done ("one of my eight jobs is still on the board" is [1], out_of 8, the \
+rest; "I leave a quarter of my list" is [25] percent, the rest). Otherwise "the answer" \
+("5 done, 5 left" is [5], out_of 10, the answer).
 - per: only for a rate, the period it is per (day, week, fortnight, month, quarter, year): \
 "twice a week" is week, "6k steps/day" is day, "50,000 steps last week" is week. A single \
 event is none: "I went somewhere new last week" is 1 with per none.
@@ -338,7 +334,21 @@ def part_value(item, part, fact):
 
 
 def is_rest(fact):
-    return fact.get("amounts_are") == "the rest"
+    # Only for to-do lists: offered for leave too, it confused the model into taking the
+    # days away twice, so leave stays with "subtract".
+    return fact.get("amounts_are") == "the rest" and fact.get("item") == "TODO_COMPLETED"
+
+
+def tidy_rest(fact):
+    """The amounts of a 'rest' fact as the parts taken from the whole, added up: the model
+    sometimes puts the whole in first ([18, 6, 7], out_of 18) or says subtract, which would
+    otherwise take them away twice."""
+    if not is_rest(fact) or not isinstance(fact.get("amounts"), list):
+        return fact
+    amounts, whole = list(fact["amounts"]), fact.get("out_of")
+    if len(amounts) > 1 and whole is not None and amounts[0] == whole:
+        amounts = amounts[1:]
+    return dict(fact, amounts=amounts, combine="add")
 
 
 def not_applicable(item, sentence):
@@ -434,7 +444,7 @@ class LlmReader:
             if len(quote) < 3 or normalise(quote) not in journal:
                 log.info("Dropped %s: quote not in the journal", item)
                 continue
-            fact = dict(fact, quote=quote)
+            fact = tidy_rest(dict(fact, quote=quote))
             sentence = sentence_around(quote, texts)
             if not self.on_topic(item, sentence, taken):
                 log.info("Dropped %s: the sentence is about something else", item)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import useDraft from "../useDraft";
 import FormFooter from "../components/FormFooter";
 import ScaleQuestion from "../components/ScaleQuestion";
 import { ProgressRail, QuestionRail } from "../components/SurveyRails";
@@ -10,8 +10,9 @@ export default function QuestionsScreen({
   onBack,
   submitting = false,
   error = null,
+  draftKey = null,
 }) {
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers] = useDraft(draftKey && `${draftKey}.answers`, {});
 
   function handleChange(id, value) {
     setAnswers((current) => ({ ...current, [id]: value }));

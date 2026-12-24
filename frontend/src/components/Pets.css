@@ -1,0 +1,505 @@
+/* The pet widget mirrors the radio (Radio.css) on the left: the same glass dock and panel,
+   in the app's coral where the radio uses the station's colour. */
+.pets {
+  --pet: var(--coral);
+  --pet-strong: color-mix(in srgb, var(--pet) 80%, #14121c);
+  --pet-text: color-mix(in srgb, var(--pet) 70%, var(--text));
+  --pet-soft: color-mix(in srgb, var(--pet) 14%, var(--surface));
+
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+}
+
+.pets-dock,
+.pets-panel {
+  border: 1px solid var(--border);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+
+.pets-dock-info:focus-visible,
+.pets-button:focus-visible,
+.pets-mode:focus-visible,
+.pets-thumb:focus-visible {
+  outline: 2px solid var(--pet-text);
+  outline-offset: 2px;
+}
+
+/* Dock */
+
+/* Sized like the radio's dock (Radio.css): same width, and a 46px photo to match the
+   boombox's height. */
+.pets-dock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 248px;
+  max-width: 100%;
+  padding: 6px 6px 6px 8px;
+  border-radius: 999px;
+}
+
+.pets-dock-info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 240px;
+  padding: 4px 12px 4px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.pets-dock-info:hover {
+  background: var(--pet-soft);
+}
+
+.pets-dock-photo {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--pet-soft);
+  color: var(--pet-text);
+}
+
+.pets-dock-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pets-dock-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.pets-dock-label {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pet-text);
+}
+
+.pets-dock-caption {
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Buttons */
+
+.pets-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color 0.3s ease,
+    transform 0.1s ease;
+}
+
+.pets-button:hover:not(:disabled) {
+  background: var(--pet-soft);
+}
+
+.pets-button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.pets-button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.pets-button.paw,
+.pets-button.paw:hover:not(:disabled) {
+  background: var(--pet-strong);
+  color: #fff;
+}
+
+.pets-button.paw:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.pets-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pets-icon .fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Panel */
+
+.pets-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 360px;
+  max-width: 100%;
+  max-height: calc(100svh - 110px);
+  padding: 14px 14px 18px;
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  animation: pets-open 0.18s ease-out;
+}
+
+@keyframes pets-open {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.pets-panel > :not(.pets-stage) {
+  margin-inline: 8px;
+}
+
+/* The panel scrolls when there are many thumbnails; nothing in it may shrink instead
+   (the photo would collapse to nothing). */
+.pets-panel > * {
+  flex: none;
+}
+
+.pets-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: calc(var(--radius-lg) - 8px);
+  background: var(--pet-soft);
+}
+
+.pets-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: pets-fade 0.25s ease-out;
+}
+
+@keyframes pets-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.pets-empty {
+  margin: 0;
+  padding: 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Controls sit over the photo, so they get their own glass backing. */
+.pets-stage .pets-button {
+  position: absolute;
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.pets-stage .pets-button:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.pets-close {
+  top: 8px;
+  right: 8px;
+}
+
+.pets-step {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.pets-step:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.94);
+}
+
+.pets-step.previous {
+  left: 8px;
+}
+
+.pets-step.next {
+  right: 8px;
+}
+
+.pets-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pets-credit {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pets-credit a {
+  color: inherit;
+}
+
+.pets-delete {
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* Display preference */
+
+.pets-modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--pet-soft);
+}
+
+.pets-mode {
+  flex: 1;
+  padding: 7px 6px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.pets-mode[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+/* Thumbnails */
+
+.pets-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.pets-thumb {
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--pet-soft);
+  cursor: pointer;
+}
+
+.pets-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pets-thumb[aria-pressed="true"] {
+  border-color: var(--pet-strong);
+}
+
+.pets-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px dashed color-mix(in srgb, var(--pet) 45%, transparent);
+  color: var(--pet-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pets-add:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.pets-note,
+.pets-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pets-error {
+  color: var(--danger);
+}
+
+/* Options */
+
+.pets-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.pets-option,
+.pets-option label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.pets-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--pet-strong);
+}
+
+.pets-option select {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* The photo kept on screen above the dock, while the panel is closed */
+
+.pets-frame {
+  position: relative;
+  width: 220px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  animation: pets-open 0.18s ease-out;
+}
+
+.pets-frame-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(var(--radius-lg) - 6px);
+  background: var(--pet-soft);
+  cursor: pointer;
+}
+
+.pets-frame-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  animation: pets-fade 0.4s ease-out;
+}
+
+.pets-frame-photo:focus-visible {
+  outline: 2px solid var(--pet-text);
+  outline-offset: 2px;
+}
+
+.pets-unpin {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  background: var(--glass);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.pets-frame:hover .pets-unpin,
+.pets-unpin:focus-visible {
+  opacity: 1;
+}
+
+/* On touch screens there's no hover, so the button always shows. */
+@media (hover: none) {
+  .pets-unpin {
+    opacity: 1;
+  }
+}
+
+/* On narrow screens the radio's dock sits on the same bottom edge: shrink this one to its
+   photo and paw so the two don't overlap. */
+@media (max-width: 720px) {
+  .pets {
+    left: 12px;
+    bottom: 12px;
+  }
+
+  .pets-dock {
+    width: auto;
+  }
+
+  .pets-dock-text {
+    display: none;
+  }
+
+  .pets-dock-info {
+    padding-right: 4px;
+  }
+
+  .pets-frame {
+    width: 130px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pets-panel,
+  .pets-frame,
+  .pets-stage img,
+  .pets-frame-photo img {
+    animation: none;
+  }
+}

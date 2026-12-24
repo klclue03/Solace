@@ -34,16 +34,21 @@
 
 /* Dock */
 
+/* The same width as the pet widget's dock (Pets.css), so the two corners match whatever
+   is playing. */
 .radio-dock {
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 248px;
+  max-width: 100%;
   padding: 6px 8px 6px 6px;
   border-radius: 999px;
 }
 
 .radio-dock-info {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;

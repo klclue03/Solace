@@ -16,8 +16,11 @@ export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
 }
 
-async function request(path, { raw = false, ...options } = {}) {
-  const headers = { "Content-Type": "application/json" };
+async function request(
+  path,
+  { raw = false, contentType = "application/json", ...options } = {},
+) {
+  const headers = { "Content-Type": contentType };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`/api${path}`, { ...options, headers });
   if (raw && res.ok) return res;
@@ -135,3 +138,24 @@ export const getStations = () => request("/radio/stations");
 
 // Track URLs from the API are paths under it; audio elements fetch them directly.
 export const trackUrl = (path) => `/api${path}`;
+
+export const getPetGallery = () => request("/pets/gallery");
+
+export const getMyPets = () => request("/me/pets");
+
+// Your own photos need the sign-in token, which an <img> can't send: fetch them and show
+// them from a local object URL (revoke it when done).
+export async function petPhotoUrl(id) {
+  const res = await request(`/me/pets/${id}`, { raw: true });
+  return URL.createObjectURL(await res.blob());
+}
+
+export const uploadPetPhoto = (jpeg) =>
+  request("/me/pets", {
+    method: "POST",
+    body: jpeg,
+    contentType: "image/jpeg",
+  });
+
+export const deletePetPhoto = (id) =>
+  request(`/me/pets/${id}`, { method: "DELETE" });

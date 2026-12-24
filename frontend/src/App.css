@@ -151,6 +151,18 @@ button.secondary:disabled {
   filter: none;
 }
 
+/* While the AI reads the journal the button stays in the brand colour, with turning gears,
+   so it reads as working rather than unavailable. */
+button.primary.ai-reading:disabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  cursor: progress;
+}
+
 button.link:disabled {
   opacity: 0.5;
 }

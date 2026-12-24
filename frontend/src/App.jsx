@@ -11,9 +11,11 @@ import {
   submitResponse,
 } from "./api";
 import Header from "./components/Header";
+import Pets from "./components/Pets";
 import Radio from "./components/Radio";
 import Scenery from "./components/scenery/Scenery";
 import { formatDate } from "./format";
+import { clearDrafts, readDraft, writeDraft } from "./storage";
 import useQuestions from "./useQuestions";
 import useTheme from "./useTheme";
 import DataScreen from "./screens/DataScreen";
@@ -23,6 +25,9 @@ import QuestionsScreen from "./screens/QuestionsScreen";
 import ResultScreen from "./screens/ResultScreen";
 import { ModeScreen, SignInScreen } from "./screens/StartScreen";
 import "./App.css";
+
+// Pages with a check-in in progress, which a refresh comes back to.
+const DRAFT_VIEWS = ["survey", "journal"];
 
 export default function App() {
   const { data: meta, error: metaError } = useQuestions();
@@ -43,8 +48,28 @@ export default function App() {
     window.scrollTo(0, 0);
   }
 
-  function home() {
-    go(history.length ? "history" : "mode");
+  // Remember the page whenever it changes, so a refresh on a check-in comes back to it.
+  useEffect(() => {
+    if (username && view !== "restoring") {
+      writeDraft(`${username}.view`, DRAFT_VIEWS.includes(view) ? view : null);
+    }
+  }, [username, view]);
+
+  // The check-in list as the server has it now, so a check-in just saved (or deleted
+  // elsewhere) shows up. Keeps the list it has if the server can't be reached.
+  async function refreshHistory() {
+    try {
+      const { responses } = await getHistory();
+      setHistory(responses);
+      return responses;
+    } catch {
+      return history;
+    }
+  }
+
+  async function home() {
+    const responses = await refreshHistory();
+    go(responses.length ? "history" : "mode");
   }
 
   function signedOut(message = null) {
@@ -60,7 +85,14 @@ export default function App() {
     setUsername(name);
     setHistory(responses);
     setNotice(null);
-    go(responses.length ? "history" : "mode");
+    const unfinished = readDraft(`${name}.view`);
+    go(
+      DRAFT_VIEWS.includes(unfinished)
+        ? unfinished
+        : responses.length
+          ? "history"
+          : "mode",
+    );
   }
 
   useEffect(() => {
@@ -92,6 +124,7 @@ export default function App() {
   }
 
   async function signOut() {
+    if (username) clearDrafts(username);
     await logout().catch(() => {});
     signedOut();
   }
@@ -102,7 +135,9 @@ export default function App() {
     try {
       const source = journal ? "journal" : "survey";
       setResult(await submitResponse({ answers, source, journal }));
+      clearDrafts(username);
       setSharedJournal(journalEntries);
+      refreshHistory();
       go("result");
     } catch (err) {
       setError(err.message);
@@ -135,18 +170,12 @@ export default function App() {
   }
 
   async function viewHistory() {
-    try {
-      const { responses } = await getHistory();
-      setHistory(responses);
-      go("history");
-    } catch (err) {
-      setError(err.message);
-    }
+    await refreshHistory();
+    go("history");
   }
 
   async function viewData() {
-    const data = await getHistory().catch(() => null);
-    if (data) setHistory(data.responses);
+    await refreshHistory();
     go("data");
   }
 
@@ -210,9 +239,10 @@ export default function App() {
         username={username}
         count={history.length}
         onBack={home}
-        onDeleted={() =>
-          signedOut("Your account and all your data were deleted.")
-        }
+        onDeleted={() => {
+          clearDrafts(username);
+          signedOut("Your account and all your data were deleted.");
+        }}
       />
     ),
     survey: (
@@ -222,6 +252,7 @@ export default function App() {
         onBack={home}
         submitting={busy}
         error={error}
+        draftKey={`${username}.survey`}
       />
     ),
     journal: (
@@ -231,6 +262,7 @@ export default function App() {
         onBack={home}
         submitting={busy}
         error={error}
+        draftKey={`${username}.journal`}
       />
     ),
     result: result && (
@@ -238,7 +270,10 @@ export default function App() {
         result={result}
         journalEntries={sharedJournal}
         onViewHistory={viewHistory}
-        onNewCheckIn={() => go("mode")}
+        onNewCheckIn={async () => {
+          await refreshHistory();
+          go("mode");
+        }}
       />
     ),
   };
@@ -251,6 +286,7 @@ export default function App() {
         {screens[view]}
         {view === "result" && error && <p className="status error">{error}</p>}
       </main>
+      {username && <Pets key={username} />}
       {username && <Radio />}
     </div>
   );

@@ -79,7 +79,8 @@ FRACTION_WORDS = [("three quarters", 0.75), ("two thirds", 2 / 3), ("a quarter",
 # Words that say a leave number is about days not taken, rather than the allowance.
 LEAVE_LEFTOVER = re.compile(r"\b(?:left|unused|untaken|remain\w*|over|waste\w*|lost|lose|"
                             r"los(?:ing|t)|expire\w*|carr(?:y|ied)|spare|forfeit\w*|"
-                            r"balance|didn't|did not|not)\b|n't\b")
+                            r"balance|did not|not|never|(?:didn|don|doesn|haven|hasn|wasn|weren|"
+                            r"couldn|wouldn|isn|aren|won|can)'?t)\b|n't\b")
 RANK = {"high": 3, "medium": 2, "low": 1}
 
 

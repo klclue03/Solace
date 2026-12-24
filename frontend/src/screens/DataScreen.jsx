@@ -24,9 +24,9 @@ function ExportCard({ count }) {
       <p>
         Get a copy of your account and{" "}
         {count === 1 ? "your 1 check-in" : `all ${count} check-ins`}. JSON
-        includes everything, including the short journal quotes we saved. CSV
-        has one row per check-in with your scores and answers, ready for a
-        spreadsheet.
+        includes everything, including the short journal quotes we saved and any
+        pet photos you uploaded. CSV has one row per check-in with your scores
+        and answers, ready for a spreadsheet.
       </p>
       <div className="actions">
         <button

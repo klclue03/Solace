@@ -98,8 +98,8 @@ RULES = {
         "list_left": True,
         # Someone without a to-do list has no answer, which is not the same as finishing 0%.
         "not_applicable": re.compile(
-            r"\b(?:no|without|(?:don't|do not|never) (?:keep|write|make|have|use|do)|"
-            r"(?:haven't|have not) (?:written|made|kept|had|used|got))(?: a| any)? "
+            r"\b(?:no|without|(?:don'?t|do not|never) (?:keep|write|make|have|use|do)|"
+            r"(?:haven'?t|have not) (?:written|made|kept|had|used|got))(?: a| any)? "
             r"(?:to[- ]?do |task )?lists?\b"),
         "levels": [("nearly everything", 9, "medium"), ("almost everything", 9, "medium"),
                    ("everything", 10, "medium"), ("all of", 10, "medium"), ("most of", 8, "medium"),
@@ -145,7 +145,8 @@ RULES = {
         # question unanswered, rather than 0 days lost. "No leave left" is still 0.
         "not_applicable": re.compile(
             r"\b(?:self[- ]employed|work for myself|my own boss|retired|retirement)\b"
-            r"|\b(?:no|don't get|do not get|don't have|never get)(?: any)? (?:paid )?"
+            r"|\bdon'?t (?:really )?do (?:any )?(?:holidays?|leave|time off)\b"
+            r"|\b(?:no|don'?t get|do not get|don'?t have|never get)(?: any)? (?:paid )?"
             r"(?:holidays?|annual leave|leave|time off|pto|holiday (?:allowance|balance|"
             r"entitlement|pay))\b(?! ?(?:days?|left|remaining|unused|over|to spare|go|went|"
             r"going|wasted))"),
