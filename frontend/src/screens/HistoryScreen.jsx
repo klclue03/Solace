@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getSuggestions } from "../api";
 import CheckInList from "../components/CheckInList";
+import DailyQuote from "../components/DailyQuote";
 import { Insight, ScoreBars, ScoreHero } from "../components/Scores";
 import Suggestions from "../components/Suggestions";
 import TrendChart from "../components/TrendChart";
@@ -42,6 +43,7 @@ export default function HistoryScreen({
 
   return (
     <section className="screen">
+      <DailyQuote />
       <div className="card">
         <ScoreHero overall={latest.overall} change={changes?.overall} />
         <div className="inset">

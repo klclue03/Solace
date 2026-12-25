@@ -39,3 +39,6 @@ frontend/vite.*.config.js
 frontend/**/.DS_Store
 frontend/**/.env*
 frontend/**/*.log
+
+# API keys for the server (see api/quotes.py)
+.env

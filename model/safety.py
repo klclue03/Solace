@@ -119,8 +119,6 @@ class SafetyDetector:
     @property
     def semantic_available(self):
         return self.classifier is not None
-        if not self.semantic or self._failed:
-            return False
 
     def sentence_scores(self, sentences):
         """Crisis probability for each sentence (the highest of its windows)."""

@@ -57,6 +57,9 @@ function Icon({ name }) {
     next: <path d="M9 5l7 7-7 7" />,
     close: <path d="M6 6l12 12M18 6L6 18" />,
     plus: <path d="M12 5v14M5 12h14" />,
+    move: (
+      <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
+    ),
   };
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="pets-icon">
@@ -147,7 +150,9 @@ const keyOf = (photo) => (photo.mine ? `mine-${photo.id}` : photo.id);
 
 const PINNED_KEY = "solace.pets.pinned";
 const CYCLE_KEY = "solace.pets.cycle";
-// How often "Surprise me" can change the photo by itself, in seconds.
+// Modes that can change the photo by themselves.
+const CYCLE_MODES = ["mine", "surprise"];
+// Seconds between photos when cycling.
 const CYCLE_OPTIONS = [
   [10, "10 seconds"],
   [30, "30 seconds"],
@@ -172,6 +177,106 @@ function randomOther(photos, current) {
     : current;
 }
 
+// Each photo's framing as [x%, y%, zoom], kept on this device.
+const FOCUS_KEY = "solace.pets.focus";
+const CENTRE = [50, 50, 1];
+const MAX_ZOOM = 3;
+const clamp = (n) => Math.min(100, Math.max(0, Math.round(n)));
+
+function storedFocus() {
+  try {
+    const saved = JSON.parse(readStorage(FOCUS_KEY) || "{}");
+    return saved && typeof saved === "object" ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+// The frame must hide overflow.
+function framing(position) {
+  if (!position) return undefined;
+  const [x, y, zoom = 1] = position;
+  return {
+    objectPosition: `${x}% ${y}%`,
+    transformOrigin: `${x}% ${y}%`,
+    transform: zoom > 1 ? `scale(${zoom})` : undefined,
+  };
+}
+
+// Pixels the photo can move in its frame: what object-fit: cover crops, plus the zoom.
+function movable(img, zoom) {
+  const width = img.offsetWidth;
+  const height = img.offsetHeight;
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (!w || !h) return [0, 0];
+  const scale = Math.max(width / w, height / h);
+  return [
+    (w * scale - width) * zoom + (zoom - 1) * width,
+    (h * scale - height) * zoom + (zoom - 1) * height,
+  ];
+}
+
+// The panel's photo; while adjusting, drag it or use the arrow keys.
+function StagePhoto({ photo, position, adjusting, onMove }) {
+  const drag = useRef(null);
+  const [x, y, zoom = 1] = position ?? CENTRE;
+
+  function start(event) {
+    if (!adjusting) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      from: [event.clientX, event.clientY],
+      start: [x, y],
+      room: movable(event.currentTarget, zoom),
+    };
+  }
+
+  function move(event) {
+    const d = drag.current;
+    if (!d) return;
+    // Dragging right shows more of the left side, so the position goes down.
+    const shift = (axis, client) =>
+      d.room[axis] > 1
+        ? clamp(d.start[axis] - ((client - d.from[axis]) / d.room[axis]) * 100)
+        : d.start[axis];
+    onMove([shift(0, event.clientX), shift(1, event.clientY), zoom]);
+  }
+
+  function key(event) {
+    const steps = {
+      ArrowLeft: [5, 0],
+      ArrowRight: [-5, 0],
+      ArrowUp: [0, 5],
+      ArrowDown: [0, -5],
+    };
+    if (!adjusting || !steps[event.key]) return;
+    event.preventDefault();
+    const [dx, dy] = steps[event.key];
+    onMove([clamp(x + dx), clamp(y + dy), zoom]);
+  }
+
+  return (
+    <img
+      key={photo.url}
+      src={photo.url}
+      alt={photo.mine ? "Your pet" : capitalised(photo.alt)}
+      className={adjusting ? "adjusting" : undefined}
+      style={framing([x, y, zoom])}
+      draggable={false}
+      tabIndex={adjusting ? 0 : undefined}
+      aria-label={
+        adjusting ? "Drag, or use the arrow keys, to move the photo" : undefined
+      }
+      onPointerDown={start}
+      onPointerMove={move}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+      onKeyDown={key}
+    />
+  );
+}
+
 function PetsPanel({
   id,
   mode,
@@ -187,6 +292,10 @@ function PetsPanel({
   setPinned,
   cycle,
   setCycle,
+  positionOf,
+  setPosition,
+  adjusting,
+  setAdjusting,
   onClose,
 }) {
   const [busy, setBusy] = useState(false);
@@ -219,6 +328,7 @@ function PetsPanel({
       const i = photos.indexOf(photo);
       const neighbour = photos[i + 1] ?? photos[i - 1];
       await mine.remove(photo.id);
+      setPosition(current, null);
       show(neighbour ? keyOf(neighbour) : null);
     } catch (err) {
       setError(err.message);
@@ -231,10 +341,11 @@ function PetsPanel({
     <div className="pets-panel" id={id} role="dialog" aria-label="Pet photos">
       <div className="pets-stage">
         {photo ? (
-          <img
-            key={photo.url}
-            src={photo.url}
-            alt={photo.mine ? "Your pet" : capitalised(photo.alt)}
+          <StagePhoto
+            photo={photo}
+            position={positionOf(photo)}
+            adjusting={adjusting}
+            onMove={(position) => setPosition(current, position)}
           />
         ) : (
           <p className="pets-empty">
@@ -251,7 +362,12 @@ function PetsPanel({
         >
           <Icon name="close" />
         </button>
-        {photos.length > 1 && (
+        {adjusting && (
+          <p className="pets-adjust-hint" aria-hidden="true">
+            Drag to move · zoom in to move further
+          </p>
+        )}
+        {photos.length > 1 && !adjusting && (
           <>
             <button
               type="button"
@@ -274,19 +390,67 @@ function PetsPanel({
         )}
       </div>
 
+      {photo && adjusting && (
+        <label className="pets-zoom">
+          <span>Zoom</span>
+          <input
+            type="range"
+            min={1}
+            max={MAX_ZOOM}
+            step={0.05}
+            value={positionOf(photo)?.[2] ?? 1}
+            onChange={(event) => {
+              const [x, y] = positionOf(photo) ?? CENTRE;
+              setPosition(current, [x, y, Number(event.target.value)]);
+            }}
+            style={{
+              "--fill": `${(((positionOf(photo)?.[2] ?? 1) - 1) / (MAX_ZOOM - 1)) * 100}%`,
+            }}
+          />
+        </label>
+      )}
       {photo && (
         <div className="pets-caption">
           <Credit photo={photo} />
-          {photo.mine && (
-            <button
-              type="button"
-              className="link pets-delete"
-              onClick={remove}
-              disabled={busy}
-            >
-              Delete
-            </button>
-          )}
+          <span className="pets-caption-actions">
+            {adjusting ? (
+              <>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setPosition(current, null)}
+                  disabled={!positionOf(photo)}
+                >
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setAdjusting(false)}
+                >
+                  Done
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="link"
+                onClick={() => setAdjusting(true)}
+              >
+                Adjust position
+              </button>
+            )}
+            {photo.mine && !adjusting && (
+              <button
+                type="button"
+                className="link pets-delete"
+                onClick={remove}
+                disabled={busy}
+              >
+                Delete
+              </button>
+            )}
+          </span>
         </div>
       )}
 
@@ -320,7 +484,7 @@ function PetsPanel({
           />
           Keep the photo on screen
         </label>
-        {mode === "surprise" && (
+        {CYCLE_MODES.includes(mode) && (
           <div className="pets-option">
             <label>
               <input
@@ -357,7 +521,12 @@ function PetsPanel({
             aria-label={p.mine ? "Your photo" : capitalised(p.alt)}
             onClick={() => show(keyOf(p))}
           >
-            <img src={p.mine ? p.url : p.thumb} alt="" loading="lazy" />
+            <img
+              src={p.mine ? p.url : p.thumb}
+              alt=""
+              loading="lazy"
+              style={framing(positionOf(p))}
+            />
           </button>
         ))}
         {!full && (
@@ -404,6 +573,8 @@ export default function Pets() {
     () => readStorage(PINNED_KEY) === "1",
   );
   const [cycle, setCycleState] = useState(storedCycle);
+  const [focus, setFocus] = useState(storedFocus);
+  const [adjustingKey, setAdjustingKey] = useState(null);
   const panelId = useId();
   const dock = useRef(null);
   const mine = useMyPets();
@@ -423,10 +594,16 @@ export default function Pets() {
   useEffect(() => {
     if (!open) return;
     function onKey(event) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        setAdjustingKey(null);
+      }
     }
     function onPointer(event) {
-      if (!dock.current?.contains(event.target)) setOpen(false);
+      if (!dock.current?.contains(event.target)) {
+        setOpen(false);
+        setAdjustingKey(null);
+      }
     }
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onPointer);
@@ -482,19 +659,37 @@ export default function Pets() {
     setPinnedState(value);
   }
 
+  const adjusting = Boolean(current) && adjustingKey === current;
+  const positionOf = (p) => focus[keyOf(p)] ?? null;
+
+  function setPosition(key, position) {
+    if (!key) return;
+    const next = { ...focus };
+    if (position) next[key] = position;
+    else delete next[key];
+    writeStorage(
+      FOCUS_KEY,
+      Object.keys(next).length ? JSON.stringify(next) : null,
+    );
+    setFocus(next);
+  }
+
   function setCycle(seconds) {
     writeStorage(CYCLE_KEY, seconds === null ? null : String(seconds));
     setCycleState(seconds);
   }
 
-  // "Surprise me" with cycling on: a new photo every few seconds. The timer starts again
-  // whenever the photo changes (so picking one yourself gives it the full time), and it
-  // doesn't run while the tab is in the background.
+  // The timer restarts whenever the photo changes, and skips hidden tabs.
   const nextRef = useRef(next);
   useEffect(() => {
     nextRef.current = next;
   });
-  const cycling = mode === "surprise" && cycle !== null && photos.length > 1;
+  // Paused while re-positioning.
+  const cycling =
+    CYCLE_MODES.includes(mode) &&
+    cycle !== null &&
+    photos.length > 1 &&
+    !adjusting;
   useEffect(() => {
     if (!cycling) return;
     const timer = setInterval(() => {
@@ -519,11 +714,18 @@ export default function Pets() {
           onNext={next}
           onPrevious={previous}
           canGoBack={mode !== "surprise" || history.length > 0}
+          positionOf={positionOf}
+          setPosition={setPosition}
+          adjusting={adjusting}
+          setAdjusting={(on) => setAdjustingKey(on ? current : null)}
           pinned={pinned}
           setPinned={setPinned}
           cycle={cycle}
           setCycle={setCycle}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            setAdjustingKey(null);
+          }}
         />
       )}
       {pinned && !open && photo && (
@@ -538,6 +740,7 @@ export default function Pets() {
               key={photo.url}
               src={photo.url}
               alt={photo.mine ? "Your pet" : capitalised(photo.alt)}
+              style={framing(positionOf(photo))}
             />
           </button>
           <button
@@ -561,7 +764,11 @@ export default function Pets() {
         >
           <span className="pets-dock-photo">
             {photo ? (
-              <img src={photo.mine ? photo.url : photo.thumb} alt="" />
+              <img
+                src={photo.mine ? photo.url : photo.thumb}
+                alt=""
+                style={framing(positionOf(photo))}
+              />
             ) : (
               <Icon name="paw" />
             )}

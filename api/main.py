@@ -16,6 +16,7 @@ from journal import PROMPTS, JournalError  # noqa: E402
 from ollama_server import OllamaServer  # noqa: E402
 from personalize import OllamaBackend  # noqa: E402
 from pets import MAX_PHOTO_BYTES, MAX_PHOTOS, Gallery, PhotoError  # noqa: E402
+from quotes import Quotes  # noqa: E402
 from radio import Radio  # noqa: E402
 from service import (CONSENT_VERSION, DEFAULT_DB, AuthError, ConsentError,  # noqa: E402
                      TooManyAttempts, UsernameTaken, WellbeingService)
@@ -275,6 +276,19 @@ class PetPhotosOut(BaseModel):
     max_photos: int
 
 
+class Quote(BaseModel):
+    quote: str
+    author: Optional[str] = None
+    work: Optional[str] = None
+
+
+class QuoteOut(BaseModel):
+    quote: Optional[Quote] = Field(
+        description="Today's quote, or null if quotes aren't set up or API Ninjas can't be reached.")
+    source: str = "API Ninjas"
+    source_url: str = "https://api-ninjas.com/api/quotes"
+
+
 class HistoryOut(BaseModel):
     user_id: str
     responses: list[HistoryEntry]
@@ -395,6 +409,18 @@ def radio_track(station_id: str, track: str, radio: Radio = Depends(get_radio)):
     if path is None:
         raise HTTPException(status_code=404, detail="No such track.")
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+
+
+def get_quotes(request: Request) -> Quotes:
+    if not hasattr(request.app.state, "quotes"):
+        request.app.state.quotes = Quotes()
+    return request.app.state.quotes
+
+
+@app.get("/me/quote", response_model=QuoteOut)
+def my_quote(username: str = Depends(current_user), quotes: Quotes = Depends(get_quotes)):
+    """An inspirational quote for today, the same one all day."""
+    return {"quote": quotes.for_user(username)}
 
 
 def get_gallery(request: Request) -> Gallery:

@@ -134,6 +134,21 @@ export const setConsent = (scope, granted) =>
     body: JSON.stringify({ granted }),
   });
 
+// Asked for once per sign-in and day; kept in memory only (API Ninjas' free plan).
+let quote = { key: null, promise: null };
+
+export function getDailyQuote() {
+  const key = `${token}|${new Date().toDateString()}`;
+  if (quote.key !== key) {
+    const promise = request("/me/quote").catch(() => {
+      if (quote.promise === promise) quote = { key: null, promise: null };
+      return { quote: null };
+    });
+    quote = { key, promise };
+  }
+  return quote.promise;
+}
+
 export const getStations = () => request("/radio/stations");
 
 // Track URLs from the API are paths under it; audio elements fetch them directly.

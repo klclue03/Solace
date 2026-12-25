@@ -1,4 +1,5 @@
 import { useState } from "react";
+import DailyQuote from "../components/DailyQuote";
 import { FullLogo } from "../components/Logo";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,100}$/;
@@ -122,6 +123,7 @@ export function ModeScreen({ username, isFirst, onChoose, onBack }) {
         <h1>{isFirst ? `Welcome, ${username}` : "New check-in"}</h1>
         <p>How would you like to check in today?</p>
       </header>
+      <DailyQuote />
       <div className="mode-options">
         <button
           type="button"

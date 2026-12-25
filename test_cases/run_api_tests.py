@@ -394,6 +394,116 @@ def check_pets(client):
           query("SELECT COUNT(*) FROM pet_photos WHERE username = 'ivy'") == [(0,)])
 
 
+def check_quotes(client):
+    import datetime
+    import urllib.error
+
+    import quotes as quotes_module
+    from quotes import Quotes
+    print("\n== Daily quote ==")
+    day = [datetime.date(2026, 1, 1)]
+    clock = [datetime.datetime(2026, 1, 1, 9)]
+    calls = []
+    replies = []
+
+    def fake_fetch(key, category):
+        calls.append(category)
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    previous = getattr(client.app.state, "quotes", None)
+    quotes = Quotes(key="test", fetch=fake_fetch, today=lambda: day[0], now=lambda: clock[0])
+    client.app.state.quotes = quotes
+    try:
+        kim, lee = sign_up(client, "kim"), sign_up(client, "leeq")
+        check("the quote needs signing in", client.get("/me/quote").status_code == 401)
+        replies.extend([{"quote": "Be kind.", "author": "Ann", "work": None},
+                        {"quote": "Keep going.", "author": "Bo", "work": "Notes"}])
+        first = client.get("/me/quote", headers=kim).json()
+        check("a quote comes with its author and the API Ninjas credit",
+              first["quote"]["quote"] == "Be kind." and first["quote"]["author"] == "Ann"
+              and first["source"] == "API Ninjas", first)
+        check("the same quote all day, without asking the API again",
+              client.get("/me/quote", headers=kim).json() == first and len(calls) == 1, calls)
+        check("each person gets their own quote",
+              client.get("/me/quote", headers=lee).json()["quote"]["quote"] == "Keep going.")
+        check("each call asks for one uplifting category",
+              all(c in quotes_module.CATEGORIES for c in calls), calls)
+
+        day[0] = datetime.date(2026, 1, 2)
+        replies.extend([None, {"quote": "New day.", "author": None, "work": None}])
+        second = client.get("/me/quote", headers=kim).json()["quote"]
+        check("a new quote the next day, skipping ones that don't suit (too long)",
+              second == {"quote": "New day.", "author": None, "work": None}, second)
+
+        replies.append(urllib.error.URLError("offline"))
+        check("API Ninjas unreachable: no quote, not an error",
+              client.get("/me/quote", headers=lee).json()["quote"] is None)
+        before = len(calls)
+        client.get("/me/quote", headers=lee)
+        check("after a failure it waits before calling again", len(calls) == before)
+        clock[0] += quotes_module.RETRY_AFTER
+        replies.append({"quote": "Back.", "author": "Cy", "work": None})
+        check("and tries again later",
+              client.get("/me/quote", headers=lee).json()["quote"]["quote"] == "Back.")
+
+        client.app.state.quotes = Quotes(key="", fetch=fake_fetch)
+        before = len(calls)
+        check("no API key: no quote, and the API isn't called",
+              client.get("/me/quote", headers=kim).json()["quote"] is None and len(calls) == before)
+
+        long_text = {"quote": "x" * (quotes_module.MAX_LENGTH + 1), "author": "A"}
+
+        class Reply:
+            def __init__(self, body):
+                self.body = json.dumps(body).encode()
+
+            def read(self, *args):
+                return self.body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        real_open = quotes_module.urllib.request.urlopen
+        try:
+            sent = []
+
+            def fake_open(request, **kwargs):
+                sent.append(request)
+                return Reply(sent_body[0])
+            quotes_module.urllib.request.urlopen = fake_open
+            sent_body = [[{"quote": " Hi. ", "author": "Di", "work": "", "categories": ["life"]}]]
+            got = quotes_module.fetch("secret", "life")
+            check("fetch reads the API's reply and sends the key in X-Api-Key",
+                  got == {"quote": "Hi.", "author": "Di", "work": None}
+                  and sent[0].get_header("X-api-key") == "secret"
+                  and "categories=life" in sent[0].full_url
+                  and "exclude_categories=death%2Cfear" in sent[0].full_url, (got, sent[0].full_url))
+            sent_body[0] = [long_text]
+            check("fetch skips quotes too long for the card", quotes_module.fetch("k", "life") is None)
+            sent_body[0] = [{"quote": "No one doubted you would die for those you love.",
+                             "author": "A"}]
+            check("fetch skips quotes about dying, even outside the death category",
+                  quotes_module.fetch("k", "life") is None)
+            sent_body[0] = [{"quote": "Diet and gravel are fine words.", "author": "A"}]
+            check("but not words that only start the same way",
+                  quotes_module.fetch("k", "life") is not None)
+            sent_body[0] = []
+            check("fetch copes with an empty reply", quotes_module.fetch("k", "life") is None)
+        finally:
+            quotes_module.urllib.request.urlopen = real_open
+    finally:
+        if previous is None:
+            del client.app.state.quotes
+        else:
+            client.app.state.quotes = previous
+
+
 def check_data_controls(client, answers):
     print("\n== Data controls ==")
     gina, hal = sign_up(client, "gina"), sign_up(client, "hal")
@@ -1018,6 +1128,7 @@ def main():
         check_ollama_status(client, client.app.state.service)
         check_radio(client)
         check_pets(client)
+        check_quotes(client)
         check_journal_ai(client)
     print(f"\n{sum(results)}/{len(results)} API checks passed")
 
