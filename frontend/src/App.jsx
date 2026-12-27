@@ -14,11 +14,13 @@ import Header from "./components/Header";
 import Pets from "./components/Pets";
 import Radio from "./components/Radio";
 import Scenery from "./components/scenery/Scenery";
+import { dimensionById } from "./dimensions";
 import { formatDate } from "./format";
 import { clearDrafts, readDraft, writeDraft } from "./storage";
 import useQuestions from "./useQuestions";
 import useTheme from "./useTheme";
 import DataScreen from "./screens/DataScreen";
+import DimensionScreen from "./screens/DimensionScreen";
 import HistoryScreen from "./screens/HistoryScreen";
 import JournalScreen from "./screens/JournalScreen";
 import QuestionsScreen from "./screens/QuestionsScreen";
@@ -28,6 +30,12 @@ import "./App.css";
 
 // Pages with a check-in in progress, which a refresh comes back to.
 const DRAFT_VIEWS = ["survey", "journal"];
+
+const BACK_LABELS = {
+  history: "Back to progress",
+  mode: "Back to home",
+  result: "Back to your results",
+};
 
 export default function App() {
   const { data: meta, error: metaError } = useQuestions();
@@ -41,6 +49,8 @@ export default function App() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [dimension, setDimension] = useState(null);
+  const [dimensionFrom, setDimensionFrom] = useState("mode");
 
   function go(next) {
     setError(null);
@@ -48,12 +58,23 @@ export default function App() {
     window.scrollTo(0, 0);
   }
 
-  // Remember the page whenever it changes, so a refresh on a check-in comes back to it.
+  function openDimension(id) {
+    if (view !== "dimension") setDimensionFrom(view);
+    setDimension(id);
+    go("dimension");
+  }
+
+  // So a refresh comes back to a check-in or a dimension's page.
   useEffect(() => {
     if (username && view !== "restoring") {
-      writeDraft(`${username}.view`, DRAFT_VIEWS.includes(view) ? view : null);
+      const saved = DRAFT_VIEWS.includes(view)
+        ? view
+        : view === "dimension"
+          ? `dimension:${dimension}`
+          : null;
+      writeDraft(`${username}.view`, saved);
     }
-  }, [username, view]);
+  }, [username, view, dimension]);
 
   // The check-in list as the server has it now, so a check-in just saved (or deleted
   // elsewhere) shows up. Keeps the list it has if the server can't be reached.
@@ -86,13 +107,18 @@ export default function App() {
     setHistory(responses);
     setNotice(null);
     const unfinished = readDraft(`${name}.view`);
-    go(
-      DRAFT_VIEWS.includes(unfinished)
-        ? unfinished
-        : responses.length
-          ? "history"
-          : "mode",
-    );
+    const homeView = responses.length ? "history" : "mode";
+    const savedDimension =
+      typeof unfinished === "string" && unfinished.startsWith("dimension:")
+        ? dimensionById(unfinished.slice("dimension:".length))
+        : null;
+    if (savedDimension) {
+      setDimension(savedDimension.id);
+      setDimensionFrom(homeView);
+      go("dimension");
+    } else {
+      go(DRAFT_VIEWS.includes(unfinished) ? unfinished : homeView);
+    }
   }
 
   useEffect(() => {
@@ -223,6 +249,7 @@ export default function App() {
         isFirst={!history.length}
         onChoose={go}
         onBack={() => go("history")}
+        onOpenDimension={openDimension}
       />
     ),
     history: (
@@ -230,6 +257,7 @@ export default function App() {
         responses={history}
         onStart={go}
         onDelete={deleteCheckIn}
+        onOpenDimension={openDimension}
         deletingId={deletingId}
         error={error}
       />
@@ -274,6 +302,19 @@ export default function App() {
           await refreshHistory();
           go("mode");
         }}
+        onOpenDimension={openDimension}
+      />
+    ),
+    dimension: (
+      <DimensionScreen
+        id={dimension}
+        onOpen={openDimension}
+        onBack={() =>
+          dimensionFrom === "history" || dimensionFrom === "mode"
+            ? home()
+            : go(dimensionFrom)
+        }
+        backLabel={BACK_LABELS[dimensionFrom] ?? "Back"}
       />
     ),
   };

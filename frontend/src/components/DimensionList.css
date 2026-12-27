@@ -1,0 +1,61 @@
+.dimension-list ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dimension-list button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--dim);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.dimension-list button:hover {
+  background: color-mix(in srgb, var(--dim) 8%, transparent);
+}
+
+.dimension-list button:focus-visible {
+  outline: 2px solid var(--dim);
+  outline-offset: 2px;
+}
+
+.dimension-list strong {
+  color: var(--dim);
+  font-size: 16px;
+}
+
+.dimension-list-art {
+  grid-row: span 2;
+  width: 52px;
+  height: 52px;
+}
+
+.dimension-list button > span {
+  grid-column: 2;
+}
+
+@media (max-width: 720px) {
+  .dimension-list ul {
+    grid-template-columns: 1fr;
+  }
+}

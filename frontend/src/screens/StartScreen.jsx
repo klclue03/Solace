@@ -1,5 +1,6 @@
 import { useState } from "react";
 import DailyQuote from "../components/DailyQuote";
+import DimensionList from "../components/DimensionList";
 import { FullLogo } from "../components/Logo";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,100}$/;
@@ -111,7 +112,13 @@ export function SignInScreen({
   );
 }
 
-export function ModeScreen({ username, isFirst, onChoose, onBack }) {
+export function ModeScreen({
+  username,
+  isFirst,
+  onChoose,
+  onBack,
+  onOpenDimension,
+}) {
   return (
     <section className="screen">
       <header>
@@ -147,6 +154,7 @@ export function ModeScreen({ username, isFirst, onChoose, onBack }) {
           </span>
         </button>
       </div>
+      <DimensionList onOpen={onOpenDimension} />
     </section>
   );
 }

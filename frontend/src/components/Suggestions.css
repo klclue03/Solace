@@ -1,4 +1,7 @@
 .personalizing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--brand);
   font-size: 14px;
   font-weight: 500;

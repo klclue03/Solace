@@ -49,6 +49,7 @@ export default function ResultScreen({
   journalEntries = null,
   onViewHistory,
   onNewCheckIn,
+  onOpenDimension,
 }) {
   const suggestions = usePersonalized(result, journalEntries);
   const note = `Higher than ${Math.round(result.overall)}% of people in our reference data`;
@@ -64,7 +65,11 @@ export default function ResultScreen({
           note={note}
         />
         <div className="inset">
-          <ScoreBars subscores={result.subscores} rest={result.rest} />
+          <ScoreBars
+            subscores={result.subscores}
+            rest={result.rest}
+            onOpen={onOpenDimension}
+          />
         </div>
         <Insight changes={result.changes} />
         <div className="button-pair">

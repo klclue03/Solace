@@ -91,7 +91,7 @@ export function ScoreHero({ overall, change, note }) {
   );
 }
 
-export function ScoreBars({ subscores, rest }) {
+export function ScoreBars({ subscores, rest, onOpen }) {
   const rows = [...Object.entries(subscores), ["rest", rest]];
   return (
     <ul className="score-bars">
@@ -100,7 +100,18 @@ export function ScoreBars({ subscores, rest }) {
           key={dimension}
           style={{ "--bar": `var(--dim-${dimension}, var(--brand))` }}
         >
-          <span className="score-name">{capitalize(dimension)}</span>
+          {onOpen ? (
+            <button
+              type="button"
+              className="score-name"
+              onClick={() => onOpen(dimension)}
+              title={`About ${capitalize(dimension)}`}
+            >
+              {capitalize(dimension)}
+            </button>
+          ) : (
+            <span className="score-name">{capitalize(dimension)}</span>
+          )}
           <span
             className="score-track"
             role="meter"

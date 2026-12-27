@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getSuggestions } from "../api";
 import CheckInList from "../components/CheckInList";
 import DailyQuote from "../components/DailyQuote";
+import DimensionList from "../components/DimensionList";
 import { Insight, ScoreBars, ScoreHero } from "../components/Scores";
 import Suggestions from "../components/Suggestions";
 import TrendChart from "../components/TrendChart";
@@ -32,6 +33,7 @@ export default function HistoryScreen({
   responses,
   onStart,
   onDelete,
+  onOpenDimension,
   deletingId = null,
   error = null,
 }) {
@@ -47,7 +49,11 @@ export default function HistoryScreen({
       <div className="card">
         <ScoreHero overall={latest.overall} change={changes?.overall} />
         <div className="inset">
-          <ScoreBars subscores={latest.subscores} rest={latest.rest} />
+          <ScoreBars
+            subscores={latest.subscores}
+            rest={latest.rest}
+            onOpen={onOpenDimension}
+          />
         </div>
         <Insight changes={changes} />
         <div className="button-pair">
@@ -101,6 +107,8 @@ export default function HistoryScreen({
         />
         {error && <p className="status error">{error}</p>}
       </div>
+
+      <DimensionList onOpen={onOpenDimension} />
     </section>
   );
 }

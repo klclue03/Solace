@@ -1,4 +1,5 @@
 import { capitalize } from "../format";
+import Gears from "./Gears";
 import "./Suggestions.css";
 
 function SuggestionItem({ item }) {
@@ -64,7 +65,12 @@ export default function Suggestions({
         </div>
         <p className="muted">{INTRO[source] ?? INTRO.library}</p>
         <p className="personalizing" aria-live="polite">
-          {personalizing && "Personalising these ideas for you…"}
+          {personalizing && (
+            <>
+              <Gears />
+              Personalising these ideas for you…
+            </>
+          )}
         </p>
       </div>
       <ul className="suggestion-list">

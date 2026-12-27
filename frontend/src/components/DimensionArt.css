@@ -1,0 +1,40 @@
+.dimension-art {
+  display: block;
+  flex: none;
+}
+
+.dimension-art .art-bg {
+  fill: color-mix(in srgb, var(--dim) 12%, transparent);
+}
+
+.dimension-art .art-main {
+  fill: var(--dim);
+}
+
+.dimension-art .art-mid {
+  fill: color-mix(in srgb, var(--dim) 55%, var(--surface));
+}
+
+.dimension-art .art-soft-strong {
+  fill: color-mix(in srgb, var(--dim) 30%, var(--surface));
+}
+
+.dimension-art .art-paper {
+  fill: var(--surface);
+}
+
+.dimension-art .art-line,
+.dimension-art .art-paper-line {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.dimension-art .art-line {
+  stroke: var(--dim);
+}
+
+.dimension-art .art-paper-line {
+  stroke: var(--surface);
+  stroke-width: 3;
+}

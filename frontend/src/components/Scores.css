@@ -204,6 +204,22 @@
   color: var(--text);
 }
 
+button.score-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--bar) 55%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+button.score-name:hover {
+  color: var(--bar);
+}
+
 .score-track {
   height: 10px;
   border-radius: 999px;
