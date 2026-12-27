@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal, Optional
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
@@ -328,6 +329,13 @@ app = FastAPI(
                 "'Authorization: Bearer <token>'.",
     lifespan=lifespan,
 )
+
+# The phone app's origins (Capacitor); SOLACE_APP_ORIGINS adds more.
+APP_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"] + [
+    o.strip() for o in os.environ.get("SOLACE_APP_ORIGINS", "").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=APP_ORIGINS,
+                   allow_methods=["GET", "POST", "PUT", "DELETE"],
+                   allow_headers=["Authorization", "Content-Type"])
 
 
 def get_service(request: Request) -> WellbeingService:

@@ -504,6 +504,18 @@ def check_quotes(client):
             client.app.state.quotes = previous
 
 
+def check_app_origins(client):
+    print("\n== Phone app (CORS) ==")
+    ask = {"Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"}
+    allowed = client.options("/me/quote", headers={"Origin": "capacitor://localhost", **ask})
+    check("the phone app's origin may call the API with a sign-in token",
+          allowed.status_code == 200
+          and allowed.headers.get("access-control-allow-origin") == "capacitor://localhost"
+          and "access-control-allow-credentials" not in allowed.headers, dict(allowed.headers))
+    other = client.options("/me/quote", headers={"Origin": "https://evil.example", **ask})
+    check("other websites may not", "access-control-allow-origin" not in other.headers)
+
+
 def check_data_controls(client, answers):
     print("\n== Data controls ==")
     gina, hal = sign_up(client, "gina"), sign_up(client, "hal")
@@ -1129,6 +1141,7 @@ def main():
         check_radio(client)
         check_pets(client)
         check_quotes(client)
+        check_app_origins(client)
         check_journal_ai(client)
     print(f"\n{sum(results)}/{len(results)} API checks passed")
 

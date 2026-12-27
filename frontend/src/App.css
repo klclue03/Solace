@@ -3,7 +3,9 @@
   flex-direction: column;
   gap: 16px;
   min-height: 100svh;
-  padding: 0 16px calc(var(--ground-h) * 0.4 + 16px);
+  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right))
+    calc(var(--ground-h) * 0.4 + 16px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
 }
 
 .app > header,

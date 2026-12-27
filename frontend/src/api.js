@@ -16,13 +16,16 @@ export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
 }
 
+// The phone app has no Vite proxy, so it's built with the server's full address.
+const API_BASE = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
+
 async function request(
   path,
   { raw = false, contentType = "application/json", ...options } = {},
 ) {
   const headers = { "Content-Type": contentType };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`/api${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (raw && res.ok) return res;
   const body = await res.json().catch(() => null);
   if (!res.ok) {
@@ -152,7 +155,7 @@ export function getDailyQuote() {
 export const getStations = () => request("/radio/stations");
 
 // Track URLs from the API are paths under it; audio elements fetch them directly.
-export const trackUrl = (path) => `/api${path}`;
+export const trackUrl = (path) => `${API_BASE}${path}`;
 
 export const getPetGallery = () => request("/pets/gallery");
 

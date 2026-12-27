@@ -6,8 +6,8 @@
   --genre-soft: color-mix(in srgb, var(--genre) 14%, var(--surface));
 
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -481,9 +481,9 @@
 
 @media (max-width: 480px) {
   .radio {
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(12px + env(safe-area-inset-left));
   }
 
   .radio-panel {

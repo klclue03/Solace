@@ -7,8 +7,8 @@
   --pet-soft: color-mix(in srgb, var(--pet) 14%, var(--surface));
 
   position: fixed;
-  left: 20px;
-  bottom: 20px;
+  left: calc(20px + env(safe-area-inset-left));
+  bottom: calc(20px + env(safe-area-inset-bottom));
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -590,8 +590,8 @@
    photo and paw so the two don't overlap. */
 @media (max-width: 720px) {
   .pets {
-    left: 12px;
-    bottom: 12px;
+    left: calc(12px + env(safe-area-inset-left));
+    bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
   .pets-dock {
