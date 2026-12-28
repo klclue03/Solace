@@ -753,7 +753,13 @@ export default function Pets() {
           </button>
         </div>
       )}
-      <div className="pets-dock">
+      {/* Taps on the dock's edge open it too (the button inside does for keyboards). */}
+      <div
+        className="pets-dock"
+        onClick={(event) =>
+          event.target === event.currentTarget && setOpen((o) => !o)
+        }
+      >
         <button
           type="button"
           className="pets-dock-info"

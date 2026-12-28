@@ -480,10 +480,21 @@
 }
 
 @media (max-width: 480px) {
+  /* Full width so the panel can be, but taps on its empty part reach the pet dock below. */
   .radio {
     right: calc(12px + env(safe-area-inset-right));
     bottom: calc(12px + env(safe-area-inset-bottom));
     left: calc(12px + env(safe-area-inset-left));
+    pointer-events: none;
+  }
+
+  .radio > * {
+    pointer-events: auto;
+  }
+
+  /* Leaves room for the pet dock (110px) on the left, so the two never overlap. */
+  .radio-dock {
+    max-width: calc(100% - 118px);
   }
 
   .radio-panel {

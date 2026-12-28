@@ -7,7 +7,7 @@
   list-style: none;
 }
 
-.dimension-list button {
+.dimension-list li > button {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 14px;
@@ -30,11 +30,11 @@
     transform 0.15s ease;
 }
 
-.dimension-list button:hover {
+.dimension-list li > button:hover {
   background: color-mix(in srgb, var(--dim) 8%, transparent);
 }
 
-.dimension-list button:focus-visible {
+.dimension-list li > button:focus-visible {
   outline: 2px solid var(--dim);
   outline-offset: 2px;
 }
@@ -50,12 +50,101 @@
   height: 52px;
 }
 
-.dimension-list button > span {
+.dimension-list li > button > span {
   grid-column: 2;
 }
 
 @media (max-width: 720px) {
   .dimension-list ul {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Phone app: one full-width card at a time, swiped sideways. */
+.dimension-list.swipe ul {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dimension-list.swipe ul::-webkit-scrollbar {
+  display: none;
+}
+
+.dimension-list.swipe li {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.dimension-list.swipe li > button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--dim) 35%, transparent);
+  background: color-mix(in srgb, var(--dim) 7%, transparent);
+  font-size: 15px;
+}
+
+.dimension-list.swipe .dimension-list-art {
+  width: 76px;
+  height: 76px;
+  margin-bottom: 4px;
+}
+
+.dimension-list.swipe strong {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.dimension-list.swipe .dimension-list-more {
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.dimension-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: -6px;
+}
+
+.dimension-dots button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.dimension-dots button::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: auto;
+  border-radius: 999px;
+  background: var(--border-strong, var(--border));
+  transition:
+    width 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.dimension-dots button.active::before {
+  width: 22px;
+  background: var(--dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dimension-dots button::before {
+    transition: none;
   }
 }
