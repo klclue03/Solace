@@ -4,6 +4,8 @@
 !.gitignore
 !README.md
 !requirements.txt
+!docs/*.png
+!docs/*.jpg
 
 !api/interventions.json
 !music/stations.json
