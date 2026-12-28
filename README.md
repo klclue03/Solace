@@ -28,19 +28,19 @@
   </tr>
 </table>
 
-## ✨ Features
+## Features
 
 | | |
 |---|---|
-| 📝 **Check-ins**<br>18 quick questions, about 3 minutes, scored out of 100. | 📓 **Journal reading**<br>Write in your own words; Solace picks out the answers and you confirm each one. |
-| 🧭 **Six dimensions**<br>Engagement, Calm, Giving, Active, Social and Rest, each with its own page. | 💡 **Ideas to try**<br>Small steps from a research-based library, optionally personalised by AI. |
-| 📈 **Progress**<br>Your score over time, with every check-in and what changed. | 🛟 **Safety check**<br>Looks for signs someone may need help and points them to support. |
-| 🐾 **Pet photos**<br>A gallery from Unsplash, or upload your own. | 📻 **Radio and a daily quote**<br>Lo-fi, piano, jazz, ambient and more while you write. |
-| 🌗 **Light and dark**<br>A sunny park by day, a city at night. | 🔒 **Your data**<br>AI features are opt-in, and you can export or delete everything. |
+| **Check-ins**<br>18 quick questions, about 3 minutes, scored out of 100. | **Journal reading**<br>Write in your own words; Solace picks out the answers and you confirm each one. |
+| **Six dimensions**<br>Engagement, Calm, Giving, Active, Social and Rest, each with its own page. | **Ideas to try**<br>Small steps from a research-based library, optionally personalised by AI. |
+| **Progress**<br>Your score over time, with every check-in and what changed. | **Safety check**<br>Looks for signs someone may need help and points them to support. |
+| **Pet photos**<br>A gallery from Unsplash, or upload your own. | **Radio and a daily quote**<br>Lo-fi, piano, jazz, ambient and more while you write. |
+| **Light and dark**<br>A sunny park by day, a city at night. | **Your data**<br>AI features are opt-in, and you can export or delete everything. |
 
 > Solace offers small, everyday steps. It isn't medical advice or a crisis service.
 
-## 🚀 Quick start
+## Quick start
 
 You'll need Python 3 and Node.js (developed with Python 3.13 and Node 26).
 
@@ -72,7 +72,7 @@ Then open http://localhost:5173 and create an account.
 | **Radio music** | Run `music/download.sh` (needs `yt-dlp`). See [music/README.md](music/README.md). |
 | **Pet gallery** | Already included. To refresh it, run `UNSPLASH_ACCESS_KEY=... python3 pets/fetch_photos.py`. |
 
-## 📱 Phone app
+## Phone app
 
 The same app runs on iOS and Android through [Capacitor](https://capacitorjs.com).
 
@@ -84,7 +84,7 @@ npx cap run ios --url http://$(ipconfig getifaddr en0):5173  # live reload in th
 
 For a standalone build, point it at a hosted server: `VITE_API_URL=https://your-server npm run app:build`, then `npm run app:ios` or `npm run app:android` to open it in Xcode or Android Studio.
 
-## 🛠️ How it's built
+## How it's built
 
 | Part | Folder | Made with |
 |---|---|---|
@@ -93,7 +93,7 @@ For a standalone build, point it at a hosted server: `VITE_API_URL=https://your-
 | Scoring and journal reading | [`model/`](model) | A trained wellbeing model, spaCy rules, Ollama, a sentence-embedding safety check |
 | Tests | [`test_cases/`](test_cases) | Plain Python scripts |
 
-## 🧪 Tests
+## Tests
 
 ```bash
 python3 test_cases/run_api_tests.py      # the API, end to end
@@ -101,10 +101,10 @@ python3 test_cases/run_journal_tests.py  # journal reading
 python3 test_cases/run_safety_tests.py   # the safety check
 ```
 
-## 🙏 Credits
+## Credits
 
 Pet photos are from [Unsplash](https://unsplash.com) and credited to each photographer in the app. Daily quotes come from [API Ninjas](https://api-ninjas.com/api/quotes). Radio music is public domain or Creative Commons; sources are listed in [music/README.md](music/README.md).
 
-## 📄 License
+## License
 
 [Apache 2.0](LICENSE)
