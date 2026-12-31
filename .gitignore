@@ -27,10 +27,11 @@ test_cases/run_pfile_eval.py
 __pycache__/
 .DS_Store
 
+# The trained scoring model, which the server needs (retrain with model/encoder.py).
+!model/wellbeing_index.pt
+!model/wellbeing_index_preprocess.json
 model/wellbeing_index.onnx
 model/wellbeing_index.onnx.data
-model/wellbeing_index.pt
-model/wellbeing_index_preprocess.json
 
 !frontend/**
 frontend/node_modules/
