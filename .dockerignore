@@ -1,0 +1,14 @@
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/.DS_Store
+**/.env*
+data/*.db
+data/*.db-*
+frontend
+docs
+test_cases
+Dockerfile
+fly.toml

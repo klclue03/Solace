@@ -1,0 +1,33 @@
+# If this name is taken, pick another and use it in the address too
+app = "solaceatlas-api"
+primary_region = "iad"
+
+[build]
+
+[env]
+  WELLBEING_DB = "/data/responses.db"
+  SOLACE_APP_ORIGINS = "https://solaceatlas.com,https://www.solaceatlas.com"
+
+# Accounts and journals are stored here and survive restarts and deploys
+[mounts]
+  source = "solace_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "suspend"   # sleeps when idle, wakes on the next visit
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "300s"   # loading the models can take a minute or two
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"
